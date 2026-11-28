@@ -3,7 +3,6 @@ import { SpiceComponent } from "./spice-classes/SpiceComponent"
 import type {
   AnyCircuitElement,
   SimulationCurrentProbe,
-  SimulationOpAmp,
   SimulationSpiceSubcircuit,
   SimulationSwitch,
   SimulationVoltageProbe,
@@ -25,6 +24,7 @@ import { processSimpleTransistor } from "./processors/simple-transistor"
 import { processSimulationVoltageSources } from "./processors/process-simulation-voltage-sources"
 import { processSimulationCurrentSources } from "./processors/process-simulation-current-sources"
 import { processSimulationExperiment } from "./processors/process-simulation-experiment"
+import { getSimulationOpAmps } from "./processors/get-simulation-op-amps"
 import { processSimulationOpAmps } from "./processors/process-simulation-op-amp"
 import {
   parseSpiceSubckt,
@@ -54,9 +54,7 @@ export function circuitJsonToSpice(
       (element) => (element as { type?: string }).type === "simulation_switch",
     )
     .map((element) => element as unknown as SimulationSwitch)
-  const simulationOpAmps = circuitJson.filter(
-    (elm) => elm.type === "simulation_op_amp",
-  ) as SimulationOpAmp[]
+  const simulationOpAmps = getSimulationOpAmps(circuitJson)
   const simulationSpiceSubcircuits = circuitJson.filter(
     (elm) => elm.type === "simulation_spice_subcircuit",
   ) as SimulationSpiceSubcircuit[]
