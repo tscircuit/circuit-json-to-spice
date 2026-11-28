@@ -3,6 +3,10 @@ import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import { BJTCommand } from "lib/spice-commands"
 import type { SourcePort, SourceSimpleTransistor } from "circuit-json"
 
+const COLLECTOR_TOKENS = new Set(["collector", "c"])
+const BASE_TOKENS = new Set(["base", "b"])
+const EMITTER_TOKENS = new Set(["emitter", "e"])
+
 export const processSimpleTransistor = ({
   netlist,
   component,
@@ -15,19 +19,50 @@ export const processSimpleTransistor = ({
   nodeMap: Map<string, string>
 }): SpiceComponent | null => {
   if ("name" in component) {
-    const collectorPort = componentPorts.find(
+    const matchedCollectorPort = componentPorts.find(
       (p) =>
-        p.name?.toLowerCase() === "collector" ||
-        p.port_hints?.includes("collector"),
+        Boolean(p.name && COLLECTOR_TOKENS.has(p.name.trim().toLowerCase())) ||
+        Boolean(
+          p.port_hints?.some((hint) =>
+            COLLECTOR_TOKENS.has(hint.trim().toLowerCase()),
+          ),
+        ),
     )
-    const basePort = componentPorts.find(
-      (p) => p.name?.toLowerCase() === "base" || p.port_hints?.includes("base"),
-    )
-    const emitterPort = componentPorts.find(
+    const matchedBasePort = componentPorts.find(
       (p) =>
-        p.name?.toLowerCase() === "emitter" ||
-        p.port_hints?.includes("emitter"),
+        p !== matchedCollectorPort &&
+        (Boolean(p.name && BASE_TOKENS.has(p.name.trim().toLowerCase())) ||
+          Boolean(
+            p.port_hints?.some((hint) =>
+              BASE_TOKENS.has(hint.trim().toLowerCase()),
+            ),
+          )),
     )
+    const matchedEmitterPort = componentPorts.find(
+      (p) =>
+        p !== matchedCollectorPort &&
+        p !== matchedBasePort &&
+        (Boolean(p.name && EMITTER_TOKENS.has(p.name.trim().toLowerCase())) ||
+          Boolean(
+            p.port_hints?.some((hint) =>
+              EMITTER_TOKENS.has(hint.trim().toLowerCase()),
+            ),
+          )),
+    )
+
+    const collectorPort =
+      matchedCollectorPort ??
+      componentPorts.find(
+        (p) => p !== matchedBasePort && p !== matchedEmitterPort,
+      )
+    const basePort =
+      matchedBasePort ??
+      componentPorts.find(
+        (p) => p !== collectorPort && p !== matchedEmitterPort,
+      )
+    const emitterPort =
+      matchedEmitterPort ??
+      componentPorts.find((p) => p !== collectorPort && p !== basePort)
 
     if (!collectorPort || !basePort || !emitterPort) {
       throw new Error(
