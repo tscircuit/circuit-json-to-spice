@@ -5,10 +5,8 @@ import {
   VoltageSourceCommand,
 } from "lib/spice-commands"
 import type { SimulationSwitch, SourceSimpleSwitch } from "circuit-json"
-import {
-  buildSimulationSwitchControlValue,
-  sanitizeIdentifier,
-} from "./helpers"
+import { getSimulationSwitchControlExpression } from "./get-simulation-switch-control-expression"
+import { sanitizeIdentifier } from "./helpers"
 
 export const processSimpleSwitch = ({
   netlist,
@@ -34,7 +32,7 @@ export const processSimpleSwitch = ({
     component.source_component_id,
   )
 
-  const controlValue = buildSimulationSwitchControlValue(
+  const controlExpression = getSimulationSwitchControlExpression(
     associatedSimulationSwitch,
   )
 
@@ -59,7 +57,7 @@ export const processSimpleSwitch = ({
     name: controlSourceName,
     positiveNode: controlNode,
     negativeNode: "0",
-    value: controlValue,
+    value: controlExpression,
   })
 
   const controlComponent = new SpiceComponent(
