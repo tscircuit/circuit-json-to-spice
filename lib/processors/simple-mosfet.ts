@@ -2,6 +2,7 @@ import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import { MOSFETCommand } from "lib/spice-commands"
 import type { SourcePort, SourceSimpleMosfet } from "circuit-json"
+import { resolveMosfetPorts } from "./resolve-mosfet-ports"
 
 export const processSimpleMosfet = ({
   netlist,
@@ -15,24 +16,18 @@ export const processSimpleMosfet = ({
   nodeMap: Map<string, string>
 }): SpiceComponent | null => {
   if ("name" in component) {
-    const drainPort = componentPorts.find(
-      (p) =>
-        p.name?.toLowerCase() === "drain" || p.port_hints?.includes("drain"),
-    )
-    const gatePort = componentPorts.find(
-      (p) => p.name?.toLowerCase() === "gate" || p.port_hints?.includes("gate"),
-    )
-    const sourcePort = componentPorts.find(
-      (p) =>
-        p.name?.toLowerCase() === "source" || p.port_hints?.includes("source"),
-    )
+    const { drainPort, gatePort, sourcePort, substratePort } =
+      resolveMosfetPorts(componentPorts)
 
     const drainNode = nodeMap.get(drainPort?.source_port_id ?? "") || "0"
     const gateNode = nodeMap.get(gatePort?.source_port_id ?? "") || "0"
     const sourceNode = nodeMap.get(sourcePort?.source_port_id ?? "") || "0"
 
-    // For 3-pin MOSFETs, substrate is typically connected to source
-    const substrateNode = sourceNode
+    // For 3-pin MOSFETs without an explicit substrate/body/bulk port, connect
+    // substrate to source.
+    const substrateNode = substratePort
+      ? nodeMap.get(substratePort.source_port_id) || sourceNode
+      : sourceNode
 
     const channel_type = component.channel_type ?? "n"
     const mosfet_mode = component.mosfet_mode ?? "enhancement"
@@ -64,11 +59,11 @@ export const processSimpleMosfet = ({
       model: modelName,
     })
 
-    return new SpiceComponent(component.name as string, mosfetCmd, [
-      drainNode,
-      gateNode,
-      sourceNode,
-    ])
+    const mosfetNodes = substratePort
+      ? [drainNode, gateNode, sourceNode, substrateNode]
+      : [drainNode, gateNode, sourceNode]
+
+    return new SpiceComponent(component.name as string, mosfetCmd, mosfetNodes)
   }
   return null
 }
