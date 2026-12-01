@@ -36,6 +36,18 @@ import type {
   SpiceNodeName,
 } from "./spice-node-map"
 
+// These electrical devices need model elements of their own. Connectors,
+// test points and parts represented by separate simulation elements do not.
+const devicesRequiringSpiceModels = new Set([
+  "motor",
+  "simple_battery",
+  "simple_crystal",
+  "simple_fuse",
+  "simple_potentiometer",
+  "simple_push_button",
+  "simple_resonator",
+])
+
 export function circuitJsonToSpice(
   circuitJson: AnyCircuitElement[],
 ): SpiceNetlist {
@@ -308,6 +320,14 @@ export function circuitJsonToSpice(
             nodeMap,
           })
           break
+        }
+        default: {
+          if (devicesRequiringSpiceModels.has(component.ftype)) {
+            const name = component.name || component.source_component_id
+            netlist.metadataComments.push(
+              `* Warning: omitted ${JSON.stringify(name)} (${component.ftype}) because it has no SPICE model. Add a <spicemodel> to simulate this device.`,
+            )
+          }
         }
       }
 
