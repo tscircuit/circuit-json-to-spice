@@ -73,6 +73,11 @@ Currently supports the following tscircuit components:
 
 More components will be added in future releases.
 
+When an electrical device such as a potentiometer, crystal or fuse has no
+built-in model or valid custom `<spicemodel>`, the exported netlist identifies
+the omitted device in a `* Warning` comment. The same comment is available in
+`spiceNetlist.metadataComments` before serialization.
+
 ## Value Formatting
 
 The library automatically formats component values using standard SPICE notation:
