@@ -47,7 +47,6 @@ test("SEPIC feedback voltage with the P1 wiper tied to pin 3", async () => {
     max_resistance: 100_000,
     pin_variant: "three_pin",
   })
-  const feedbackVolts = []
   for (const position of [0, 0.5, 1]) {
     const netlist = circuitJsonToSpice(
       circuitJson.map((element) =>
@@ -68,7 +67,8 @@ test("SEPIC feedback voltage with the P1 wiper tied to pin 3", async () => {
     const feedback = voltageAt("fb")
     if (typeof feedback !== "number")
       throw new Error("Missing DC feedback voltage")
-    feedbackVolts.push(Number(feedback.toFixed(4)))
+    const expectedFeedback = (24 * 6650) / (20_000 + position * 100_000 + 6650)
+    expect(feedback).toBeCloseTo(expectedFeedback, 5)
     if (position === 1) {
       netlist.tranCommand = ".tran 1u 10u"
       netlist.printStatements.push(".PRINT TRAN V(VOUT) V(FB)")
@@ -81,12 +81,4 @@ test("SEPIC feedback voltage with the P1 wiper tied to pin 3", async () => {
       ).toMatchSvgSnapshot(import.meta.path)
     }
   }
-  // With P1 present, V(FB) should be 5.9887 V, 2.0822 V and 1.2602 V.
-  expect(feedbackVolts).toMatchInlineSnapshot(`
-    [
-      0,
-      0,
-      0,
-    ]
-  `)
 }, 15_000)
