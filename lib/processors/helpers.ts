@@ -33,6 +33,19 @@ export function sanitizeIdentifier(value: string | undefined, prefix: string) {
   return sanitized
 }
 
+/**
+ * Normalizes a source identifier suffix appended after SPICE's V/I prefix so
+ * hyphens, dots, or spaces cannot break `.dc` sweep expressions in ngspice.
+ */
+export function sanitizeSpiceSourceSuffix(
+  value: string | undefined,
+  fallback: string,
+) {
+  if (!value) return fallback
+  const sanitized = value.replace(/[^A-Za-z0-9_]/g, "_")
+  return sanitized || fallback
+}
+
 export function buildSimulationSwitchControlValue(
   simulationSwitch: SimulationSwitch | undefined,
 ) {

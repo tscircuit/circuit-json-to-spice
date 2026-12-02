@@ -9,7 +9,11 @@ import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { VoltageSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
 import { Ac, Dc, Op, Options, Print, Save, Tran } from "spicets"
-import { formatNumberForSpice, sanitizeIdentifier } from "./helpers"
+import {
+  formatNumberForSpice,
+  sanitizeIdentifier,
+  sanitizeSpiceSourceSuffix,
+} from "./helpers"
 
 const spiceOptionOrder = ["method", "reltol", "abstol", "vntol"] as const
 
@@ -133,9 +137,9 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
     }
     let dcSweepSourceName: string
     if (dc_sweep_voltage_source_id !== undefined) {
-      dcSweepSourceName = `V${dc_sweep_voltage_source_id}`
+      dcSweepSourceName = `V${sanitizeSpiceSourceSuffix(dc_sweep_voltage_source_id, "voltage_source")}`
     } else if (dc_sweep_current_source_id !== undefined) {
-      dcSweepSourceName = `I${dc_sweep_current_source_id}`
+      dcSweepSourceName = `I${sanitizeSpiceSourceSuffix(dc_sweep_current_source_id, "current_source")}`
     } else {
       return null
     }

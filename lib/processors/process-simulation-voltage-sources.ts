@@ -3,7 +3,11 @@ import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { VoltageSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
-import { formatNumberForSpice, formatSecondsForSpice } from "./helpers"
+import {
+  formatNumberForSpice,
+  formatSecondsForSpice,
+  sanitizeSpiceSourceSuffix,
+} from "./helpers"
 
 export const processSimulationVoltageSources = ({
   netlist,
@@ -87,8 +91,12 @@ export const processSimulationVoltageSources = ({
           sourceExpression ||
           simulationVoltageSource.ac_magnitude !== undefined
         ) {
+          const sourceName = sanitizeSpiceSourceSuffix(
+            simulationVoltageSource.simulation_voltage_source_id,
+            "voltage_source",
+          )
           const voltageSourceCmd = new VoltageSourceCommand({
-            name: simulationVoltageSource.simulation_voltage_source_id,
+            name: sourceName,
             positiveNode,
             negativeNode,
             value: sourceExpression,
@@ -103,7 +111,7 @@ export const processSimulationVoltageSources = ({
           })
 
           const spiceComponent = new SpiceComponent(
-            simulationVoltageSource.simulation_voltage_source_id,
+            sourceName,
             voltageSourceCmd,
             [positiveNode, negativeNode],
           )
@@ -136,9 +144,13 @@ export const processSimulationVoltageSources = ({
       if (positiveSourceId && negativeSourceId) {
         const positiveNode = nodeMap.get(positiveSourceId) || "0"
         const negativeNode = nodeMap.get(negativeSourceId) || "0"
+        const sourceName = sanitizeSpiceSourceSuffix(
+          simulationVoltageSource.simulation_voltage_source_id,
+          "voltage_source",
+        )
 
         const voltageSourceCmd = new VoltageSourceCommand({
-          name: simulationVoltageSource.simulation_voltage_source_id,
+          name: sourceName,
           positiveNode,
           negativeNode,
           value: `DC ${simulationVoltageSource.voltage}`,
@@ -153,7 +165,7 @@ export const processSimulationVoltageSources = ({
         })
 
         const spiceComponent = new SpiceComponent(
-          simulationVoltageSource.simulation_voltage_source_id,
+          sourceName,
           voltageSourceCmd,
           [positiveNode, negativeNode],
         )

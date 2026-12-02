@@ -3,7 +3,7 @@ import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { CurrentSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
-import { formatNumberForSpice } from "./helpers"
+import { formatNumberForSpice, sanitizeSpiceSourceSuffix } from "./helpers"
 
 export const processSimulationCurrentSources = ({
   netlist,
@@ -64,8 +64,12 @@ export const processSimulationCurrentSources = ({
           sourceExpression ||
           simulationCurrentSource.ac_magnitude !== undefined
         ) {
+          const sourceName = sanitizeSpiceSourceSuffix(
+            simulationCurrentSource.simulation_current_source_id,
+            "current_source",
+          )
           const currentSourceCmd = new CurrentSourceCommand({
-            name: simulationCurrentSource.simulation_current_source_id,
+            name: sourceName,
             positiveNode,
             negativeNode,
             value: sourceExpression,
@@ -80,7 +84,7 @@ export const processSimulationCurrentSources = ({
           })
 
           const spiceComponent = new SpiceComponent(
-            simulationCurrentSource.simulation_current_source_id,
+            sourceName,
             currentSourceCmd,
             [positiveNode, negativeNode],
           )
@@ -111,9 +115,13 @@ export const processSimulationCurrentSources = ({
       if (positiveSourceId && negativeSourceId) {
         const positiveNode = nodeMap.get(positiveSourceId) || "0"
         const negativeNode = nodeMap.get(negativeSourceId) || "0"
+        const sourceName = sanitizeSpiceSourceSuffix(
+          simulationCurrentSource.simulation_current_source_id,
+          "current_source",
+        )
 
         const currentSourceCmd = new CurrentSourceCommand({
-          name: simulationCurrentSource.simulation_current_source_id,
+          name: sourceName,
           positiveNode,
           negativeNode,
           value: `DC ${simulationCurrentSource.current}`,
@@ -128,7 +136,7 @@ export const processSimulationCurrentSources = ({
         })
 
         const spiceComponent = new SpiceComponent(
-          simulationCurrentSource.simulation_current_source_id,
+          sourceName,
           currentSourceCmd,
           [positiveNode, negativeNode],
         )
