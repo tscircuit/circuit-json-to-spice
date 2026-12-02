@@ -2,6 +2,7 @@ import type { SourcePort, SourceSimplePotentiometer } from "circuit-json"
 import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { ResistorCommand } from "lib/spice-commands"
+import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
 import { formatResistance } from "./helpers"
 
 // A small contact resistance avoids redundant ideal voltage sources in parallel.
@@ -26,7 +27,7 @@ export function processSimplePotentiometer({
   netlist: SpiceNetlist
   component: SourceSimplePotentiometer
   componentPorts: SourcePort[]
-  nodeMap: Map<string, string>
+  nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
 }): SpiceComponent | null {
   const nodesByPin = new Map(
     componentPorts.map((port) => [
