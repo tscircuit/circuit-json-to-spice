@@ -17,7 +17,7 @@ import type {
 import { getSourcePortConnectivityMapFromCircuitJson } from "circuit-json-to-connectivity-map"
 import { su } from "@tscircuit/circuit-json-util"
 import { processSimpleResistor } from "./processors/simple-resistor"
-import { processTiedWiperPotentiometer } from "./processors/tied-wiper-potentiometer"
+import { processSimplePotentiometer } from "./processors/simple-potentiometer"
 import { processSimpleSwitch } from "./processors/simple-switch"
 import { processSimpleCapacitor } from "./processors/simple-capacitor"
 import { processSimpleDiode, processSimpleLed } from "./processors/simple-diode"
@@ -259,9 +259,11 @@ export function circuitJsonToSpice(
           break
         }
         case "simple_potentiometer": {
-          spiceComponent = processTiedWiperPotentiometer({
+          spiceComponent = processSimplePotentiometer({
             component: component as SourceSimplePotentiometer,
-            nodes,
+            componentPorts,
+            nodeMap,
+            netlist,
           })
           break
         }
