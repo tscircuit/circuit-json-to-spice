@@ -7,7 +7,9 @@ const OPAMP_SUBCIRCUIT_NAME = "GENERIC_OPAMP"
 const OPAMP_SUBCIRCUIT_DEFINITION = `
 .SUBCKT ${OPAMP_SUBCIRCUIT_NAME} non_inverting_input inverting_input positive_supply negative_supply output
 * Generic Op-Amp Model
-E1 internal_output 0 non_inverting_input inverting_input 100k
+Emid1 mid_pos 0 positive_supply 0 0.5
+Emid mid_supply mid_pos negative_supply 0 0.5
+E1 internal_output mid_supply non_inverting_input inverting_input 100k
 Rin non_inverting_input inverting_input 10Meg
 Rout internal_output output 75
 D1 output positive_supply opamp_diode
