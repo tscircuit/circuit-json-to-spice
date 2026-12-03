@@ -1,5 +1,4 @@
 import { SpiceNetlist } from "./spice-classes/SpiceNetlist"
-import { SpiceComponent } from "./spice-classes/SpiceComponent"
 import type {
   AnyCircuitElement,
   SimulationCurrentProbe,
@@ -7,21 +6,10 @@ import type {
   SimulationSpiceSubcircuit,
   SimulationSwitch,
   SimulationVoltageProbe,
-  SourceSimpleDiode,
-  SourceSimpleLed,
-  SourceSimpleMosfet,
-  SourceSimpleSwitch,
-  SourceSimpleTransistor,
 } from "circuit-json"
 import { getSourcePortConnectivityMapFromCircuitJson } from "circuit-json-to-connectivity-map"
 import { su } from "@tscircuit/circuit-json-util"
-import { processSimpleResistor } from "./processors/simple-resistor"
-import { processSimpleSwitch } from "./processors/simple-switch"
-import { processSimpleCapacitor } from "./processors/simple-capacitor"
-import { processSimpleDiode, processSimpleLed } from "./processors/simple-diode"
-import { processSimpleInductor } from "./processors/simple-inductor"
-import { processSimpleMosfet } from "./processors/simple-mosfet"
-import { processSimpleTransistor } from "./processors/simple-transistor"
+import { processSourceComponents } from "./processors/process-source-components"
 import { processSimulationVoltageSources } from "./processors/process-simulation-voltage-sources"
 import { processSimulationCurrentSources } from "./processors/process-simulation-current-sources"
 import { processSimulationExperiment } from "./processors/process-simulation-experiment"
@@ -32,6 +20,7 @@ import {
 } from "./processors/process-simulation-spice-subcircuits"
 import type {
   ConnectivityNetId,
+  SourceComponentId,
   SourcePortOrNetIdToSpiceNodeNameMap,
   SpiceNodeName,
 } from "./spice-node-map"
@@ -40,7 +29,6 @@ export function circuitJsonToSpice(
   circuitJson: AnyCircuitElement[],
 ): SpiceNetlist {
   const netlist = new SpiceNetlist("* Circuit JSON to SPICE Netlist")
-  const sourceComponents = su(circuitJson).source_component.list()
   const sourcePorts = su(circuitJson).source_port.list()
   const sourceTraces = su(circuitJson).source_trace.list()
   const simulationProbes = circuitJson.filter(
@@ -60,12 +48,12 @@ export function circuitJsonToSpice(
   const simulationSpiceSubcircuits = circuitJson.filter(
     (elm) => elm.type === "simulation_spice_subcircuit",
   ) as SimulationSpiceSubcircuit[]
-  const componentsWithValidSpiceSubcircuits = new Set(
+  const componentsWithValidSpiceSubcircuits = new Set<SourceComponentId>(
     simulationSpiceSubcircuits
       .filter((subcircuit) => parseSpiceSubckt(subcircuit.subcircuit_source))
       .map((subcircuit) => subcircuit.source_component_id),
   )
-  const simulationSwitchMap = new Map<string, SimulationSwitch>()
+  const simulationSwitchMap = new Map<SourceComponentId, SimulationSwitch>()
 
   for (const simSwitch of simulationSwitches) {
     if (simSwitch.source_component_id) {
@@ -225,97 +213,13 @@ export function circuitJsonToSpice(
     }
   }
 
-  // Process each component
-  for (const component of sourceComponents) {
-    if (component.type !== "source_component") continue
-
-    // A parseable custom SPICE subcircuit replaces the component's built-in model.
-    if (
-      componentsWithValidSpiceSubcircuits.has(component.source_component_id)
-    ) {
-      continue
-    }
-
-    const componentPorts = su(circuitJson)
-      .source_port.list({
-        source_component_id: component.source_component_id,
-      })
-      .sort((a, b) => (a.pin_number ?? 0) - (b.pin_number ?? 0))
-
-    // Get node names for component ports
-    const nodes = componentPorts.map((port) => {
-      return nodeMap.get(port.source_port_id) || "0"
-    })
-
-    // Create SPICE component based on type
-    if ("ftype" in component) {
-      let spiceComponent: SpiceComponent | null = null
-
-      switch ((component as { ftype: string }).ftype) {
-        case "simple_resistor": {
-          spiceComponent = processSimpleResistor({ component, nodes })
-          break
-        }
-        case "simple_switch": {
-          spiceComponent = processSimpleSwitch({
-            netlist,
-            component: component as SourceSimpleSwitch,
-            nodes,
-            simulationSwitchMap,
-          })
-          break
-        }
-        case "simple_capacitor": {
-          spiceComponent = processSimpleCapacitor({ component, nodes })
-          break
-        }
-        case "simple_diode": {
-          spiceComponent = processSimpleDiode({
-            netlist,
-            component: component as SourceSimpleDiode,
-            componentPorts,
-            nodeMap,
-          })
-          break
-        }
-        case "simple_led": {
-          spiceComponent = processSimpleLed({
-            netlist,
-            component: component as SourceSimpleLed,
-            componentPorts,
-            nodeMap,
-          })
-          break
-        }
-        case "simple_inductor": {
-          spiceComponent = processSimpleInductor({ component, nodes })
-          break
-        }
-        case "simple_mosfet": {
-          spiceComponent = processSimpleMosfet({
-            netlist,
-            component: component as SourceSimpleMosfet,
-            componentPorts,
-            nodeMap,
-          })
-          break
-        }
-        case "simple_transistor": {
-          spiceComponent = processSimpleTransistor({
-            netlist,
-            component: component as SourceSimpleTransistor,
-            componentPorts,
-            nodeMap,
-          })
-          break
-        }
-      }
-
-      if (spiceComponent) {
-        netlist.addComponent(spiceComponent)
-      }
-    }
-  }
+  processSourceComponents({
+    circuitJson,
+    netlist,
+    nodeMap,
+    simulationSwitchMap,
+    componentsWithValidSpiceSubcircuits,
+  })
 
   processSimulationVoltageSources({
     netlist,
