@@ -10,12 +10,14 @@ import type {
   SourceSimpleDiode,
   SourceSimpleLed,
   SourceSimpleMosfet,
+  SourceSimplePotentiometer,
   SourceSimpleSwitch,
   SourceSimpleTransistor,
 } from "circuit-json"
 import { getSourcePortConnectivityMapFromCircuitJson } from "circuit-json-to-connectivity-map"
 import { su } from "@tscircuit/circuit-json-util"
 import { processSimpleResistor } from "./processors/simple-resistor"
+import { processSimplePotentiometer } from "./processors/simple-potentiometer"
 import { processSimpleSwitch } from "./processors/simple-switch"
 import { processSimpleCapacitor } from "./processors/simple-capacitor"
 import { processSimpleDiode, processSimpleLed } from "./processors/simple-diode"
@@ -49,6 +51,11 @@ export function circuitJsonToSpice(
   const simulationCurrentProbes = circuitJson.filter(
     (elm) => elm.type === "simulation_current_probe",
   ) as SimulationCurrentProbe[]
+  const potentiometerPositions = new Map(
+    circuitJson
+      .filter((element) => element.type === "simulation_potentiometer")
+      .map((setting) => [setting.source_component_id, setting.wiper_position]),
+  )
   const simulationSwitches = circuitJson
     .filter(
       (element) => (element as { type?: string }).type === "simulation_switch",
@@ -254,6 +261,18 @@ export function circuitJsonToSpice(
       switch ((component as { ftype: string }).ftype) {
         case "simple_resistor": {
           spiceComponent = processSimpleResistor({ component, nodes })
+          break
+        }
+        case "simple_potentiometer": {
+          spiceComponent = processSimplePotentiometer({
+            wiperPosition: potentiometerPositions.get(
+              component.source_component_id,
+            ),
+            component: component as SourceSimplePotentiometer,
+            componentPorts,
+            nodeMap,
+            netlist,
+          })
           break
         }
         case "simple_switch": {
