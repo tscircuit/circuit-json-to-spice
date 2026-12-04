@@ -62,7 +62,12 @@ export function circuitJsonToSpice(
   ) as SimulationSpiceSubcircuit[]
   const componentsWithValidSpiceSubcircuits = new Set(
     simulationSpiceSubcircuits
-      .filter((subcircuit) => parseSpiceSubckt(subcircuit.subcircuit_source))
+      .filter((subcircuit) =>
+        parseSpiceSubckt(
+          subcircuit.subcircuit_source,
+          subcircuit.spice_pin_to_source_port_map,
+        ),
+      )
       .map((subcircuit) => subcircuit.source_component_id),
   )
   const simulationSwitchMap = new Map<string, SimulationSwitch>()
