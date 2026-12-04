@@ -21,11 +21,13 @@ function getPinNumber(port: SourcePort) {
 export function processSimplePotentiometer({
   netlist,
   component,
+  wiperPosition = 0.5,
   componentPorts,
   nodeMap,
 }: {
   netlist: SpiceNetlist
   component: SourceSimplePotentiometer
+  wiperPosition?: number
   componentPorts: SourcePort[]
   nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
 }): SpiceComponent | null {
@@ -52,15 +54,9 @@ export function processSimplePotentiometer({
   }
   if (endA === endB) return null // All three pins are already on the same net.
 
-  // Older circuit-json versions do not declare the optional position field.
-  const setting =
-    "sim_wiper_position" in component ? component.sim_wiper_position : undefined
-  const position =
-    typeof setting === "number" && Number.isFinite(setting)
-      ? Math.max(0, Math.min(1, setting))
-      : 0.5
   const resistance =
-    component.max_resistance * (wiper === endB ? position : 1 - position)
+    component.max_resistance *
+    (wiper === endB ? wiperPosition : 1 - wiperPosition)
   const resistor = new ResistorCommand({
     name: component.name,
     positiveNode: endA,

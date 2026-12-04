@@ -51,6 +51,11 @@ export function circuitJsonToSpice(
   const simulationCurrentProbes = circuitJson.filter(
     (elm) => elm.type === "simulation_current_probe",
   ) as SimulationCurrentProbe[]
+  const potentiometerPositions = new Map(
+    circuitJson
+      .filter((element) => element.type === "simulation_potentiometer")
+      .map((setting) => [setting.source_component_id, setting.wiper_position]),
+  )
   const simulationSwitches = circuitJson
     .filter(
       (element) => (element as { type?: string }).type === "simulation_switch",
@@ -260,6 +265,9 @@ export function circuitJsonToSpice(
         }
         case "simple_potentiometer": {
           spiceComponent = processSimplePotentiometer({
+            wiperPosition: potentiometerPositions.get(
+              component.source_component_id,
+            ),
             component: component as SourceSimplePotentiometer,
             componentPorts,
             nodeMap,

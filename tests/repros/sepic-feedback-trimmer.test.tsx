@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { simulation_potentiometer } from "circuit-json"
 import { Simulation } from "eecircuit-engine"
 import { circuitJsonToSpice } from "lib/circuitJsonToSpice"
 import { renderSpiceSimulation } from "tests/fixtures/render-spice-simulation"
@@ -47,14 +48,16 @@ test("SEPIC feedback voltage with the P1 wiper tied to pin 3", async () => {
     max_resistance: 100_000,
     pin_variant: "three_pin",
   })
+  if (trimmer?.type !== "source_component") throw new Error("Missing P1")
   for (const position of [0, 0.5, 1]) {
-    const netlist = circuitJsonToSpice(
-      circuitJson.map((element) =>
-        element === trimmer
-          ? { ...element, sim_wiper_position: position }
-          : element,
-      ),
-    )
+    const netlist = circuitJsonToSpice([
+      ...circuitJson,
+      simulation_potentiometer.parse({
+        type: "simulation_potentiometer",
+        source_component_id: trimmer.source_component_id,
+        wiper_position: position,
+      }),
+    ])
     netlist.analysisCommand = ".op"
     const simulation = new Simulation()
     await simulation.start()

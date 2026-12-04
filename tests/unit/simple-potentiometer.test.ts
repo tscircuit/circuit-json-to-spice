@@ -22,7 +22,6 @@ function potentiometer({
     source_component_id: name,
     name,
     max_resistance: 100_000,
-    sim_wiper_position: position,
   }
   const ports = pins.map(
     (pin): SourcePort => ({
@@ -39,6 +38,16 @@ function potentiometer({
   return [
     component,
     ...ports,
+    ...(position === undefined
+      ? []
+      : [
+          {
+            type: "simulation_potentiometer" as const,
+            simulation_potentiometer_id: `setting_${name}`,
+            source_component_id: name,
+            wiper_position: position,
+          },
+        ]),
     ...(tiedTo === "none"
       ? []
       : [
@@ -79,6 +88,15 @@ test("wiper identity survives port reordering by name, number, or hint", () => {
       }
     }
   }
+})
+
+test("each knob setting applies only to its referenced potentiometer", () => {
+  const spice = circuitJsonToSpice([
+    ...potentiometer({ name: "P1", position: 0.25 }),
+    ...potentiometer({ name: "P2", position: 0.75 }),
+  ]).toSpiceString()
+  expect(spice).toMatch(/^RP1 .* 25K$/m)
+  expect(spice).toMatch(/^RP2 .* 75K$/m)
 })
 
 test("the default setting is halfway and a fully bypassed track adds no element", () => {
