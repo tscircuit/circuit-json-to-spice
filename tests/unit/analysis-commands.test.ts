@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createNgspiceSpiceEngine } from "@tscircuit/ngspice-spice-engine"
 import type { AnyCircuitElement, SimulationExperiment } from "circuit-json"
 import { circuitJsonToSpice } from "lib/circuitJsonToSpice"
 
@@ -153,4 +154,68 @@ test("current sources preserve DC bias and small-signal AC settings", () => {
   const spiceNetlist = circuitJsonToSpice(circuitJson).toSpiceString()
 
   expect(spiceNetlist).toContain("Iiin OUT N1 DC 0.01 AC 0.002 90")
+})
+
+test("non-SPICE experiments alone do not emit malformed .PRINT or .SAVE directives", () => {
+  const spiceNetlist = circuitJsonToSpice(
+    createCircuit({
+      type: "simulation_experiment",
+      simulation_experiment_id: "rc1",
+      name: "return current",
+      experiment_type: "pcb_return_current",
+    }),
+  ).toSpiceString()
+
+  expect(spiceNetlist).not.toContain(".PRINT")
+  expect(spiceNetlist).not.toContain(".SAVE")
+  expect(spiceNetlist).not.toContain(".tran")
+  expect(spiceNetlist).not.toContain(".ac")
+  expect(spiceNetlist).not.toContain(".dc")
+  expect(spiceNetlist).not.toContain(".op")
+})
+
+test("non-SPICE experiments do not shadow a later SPICE experiment", async () => {
+  const circuitJson: AnyCircuitElement[] = [
+    ...createCircuit({
+      type: "simulation_experiment",
+      simulation_experiment_id: "rc1",
+      name: "return current",
+      experiment_type: "pcb_return_current",
+    }),
+    {
+      type: "source_net",
+      source_net_id: "gnd",
+      name: "GND",
+      member_source_group_ids: [],
+    },
+    {
+      type: "source_trace",
+      source_trace_id: "t_gnd",
+      connected_source_port_ids: ["R1_p2"],
+      connected_source_net_ids: ["gnd"],
+    },
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "tr1",
+      name: "transient after return current",
+      experiment_type: "spice_transient_analysis",
+      time_per_step: 1,
+      end_time_ms: 5,
+    },
+  ]
+
+  const spiceNetlist = circuitJsonToSpice(circuitJson).toSpiceString()
+
+  expect(spiceNetlist).toContain(".PRINT TRAN V(OUT)")
+  expect(spiceNetlist).toContain(".SAVE V(OUT)")
+  expect(spiceNetlist).toContain(".tran 0.001 0.005 UIC")
+
+  const engine = await createNgspiceSpiceEngine()
+  const { simulationResultCircuitJson } = await engine.simulate(spiceNetlist)
+  const voltageGraph = simulationResultCircuitJson.find(
+    (elm) =>
+      elm.type === "simulation_transient_voltage_graph" && elm.name === "OUT",
+  )
+  expect(voltageGraph).toBeDefined()
+  expect(voltageGraph?.voltage_levels.at(-1)).toBeCloseTo(5, 3)
 })

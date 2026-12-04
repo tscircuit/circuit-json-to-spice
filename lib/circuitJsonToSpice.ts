@@ -3,6 +3,7 @@ import { SpiceComponent } from "./spice-classes/SpiceComponent"
 import type {
   AnyCircuitElement,
   SimulationCurrentProbe,
+  SimulationExperiment,
   SimulationOpAmp,
   SimulationSpiceSubcircuit,
   SimulationSwitch,
@@ -24,7 +25,10 @@ import { processSimpleMosfet } from "./processors/simple-mosfet"
 import { processSimpleTransistor } from "./processors/simple-transistor"
 import { processSimulationVoltageSources } from "./processors/process-simulation-voltage-sources"
 import { processSimulationCurrentSources } from "./processors/process-simulation-current-sources"
-import { processSimulationExperiment } from "./processors/process-simulation-experiment"
+import {
+  isSpiceSimulationExperiment,
+  processSimulationExperiment,
+} from "./processors/process-simulation-experiment"
 import { processSimulationOpAmps } from "./processors/process-simulation-op-amp"
 import {
   parseSpiceSubckt,
@@ -338,9 +342,10 @@ export function circuitJsonToSpice(
   )
 
   const simulationExperiment = circuitJson.find(
-    (elm) => elm.type === "simulation_experiment",
+    (elm): elm is SimulationExperiment =>
+      elm.type === "simulation_experiment" && isSpiceSimulationExperiment(elm),
   )
-  if (simulationExperiment)
+  if (simulationExperiment || simulationCurrentProbes.length > 0)
     processSimulationExperiment({
       netlist,
       simulationExperiment,
