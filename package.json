@@ -30,6 +30,9 @@
     "tscircuit": "^0.0.3230",
     "tsup": "^8.4.0"
   },
+  "overrides": {
+    "circuit-json": "https://pkg.pr.new/circuit-json@81fa1f9"
+  },
   "peerDependencies": {
     "@tscircuit/circuit-json-util": "*",
     "circuit-json": "*",
