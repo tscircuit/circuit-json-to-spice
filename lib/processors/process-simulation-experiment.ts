@@ -68,7 +68,7 @@ const getSenseVoltageSourceName = (probe: SimulationCurrentProbe) =>
 
 const getSpiceAnalysisName = (
   experimentType: SimulationExperiment["experiment_type"],
-) => {
+): "TRAN" | "OP" | "DC" | "AC" | undefined => {
   switch (experimentType) {
     case "spice_transient_analysis":
       return "TRAN"
@@ -78,8 +78,13 @@ const getSpiceAnalysisName = (
       return "DC"
     case "spice_ac_analysis":
       return "AC"
+    default:
+      return undefined
   }
 }
+
+export const isSpiceSimulationExperiment = (experiment: SimulationExperiment) =>
+  getSpiceAnalysisName(experiment.experiment_type) !== undefined
 
 const getSpiceAcSweepType = (
   acSweepType: NonNullable<SimulationExperiment["ac_sweep_type"]>,
@@ -147,6 +152,10 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
     })
   }
 
+  if (simulationExperiment.experiment_type !== "spice_ac_analysis") {
+    return null
+  }
+
   const {
     ac_sweep_type,
     ac_samples_per_interval,
@@ -182,18 +191,21 @@ export const processSimulationExperiment = ({
   nodeMap,
 }: {
   netlist: SpiceNetlist
-  simulationExperiment: SimulationExperiment
+  simulationExperiment?: SimulationExperiment
   simulationVoltageProbes: SimulationVoltageProbe[]
   simulationCurrentProbes: SimulationCurrentProbe[]
   sourceTraces: SourceTrace[]
   nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
 }) => {
-  const spiceAnalysisName = getSpiceAnalysisName(
-    simulationExperiment.experiment_type,
-  )
+  const spiceAnalysisName = simulationExperiment
+    ? getSpiceAnalysisName(simulationExperiment.experiment_type)
+    : undefined
+  const activeSpiceExperiment = spiceAnalysisName
+    ? simulationExperiment
+    : undefined
   const probeVectors = new Set<string>()
 
-  const spiceOptions = simulationExperiment.spice_options
+  const spiceOptions = activeSpiceExperiment?.spice_options
   if (spiceOptions) {
     const optionValues: Record<string, string | number> = {}
     for (const key of spiceOptionOrder) {
@@ -209,7 +221,7 @@ export const processSimulationExperiment = ({
   }
 
   // Process simulation voltage probes
-  if (simulationVoltageProbes.length > 0) {
+  if (activeSpiceExperiment && simulationVoltageProbes.length > 0) {
     const probeVectorMappings: VoltageProbeVectorMapping[] = []
 
     for (const probe of simulationVoltageProbes) {
@@ -323,7 +335,9 @@ export const processSimulationExperiment = ({
         ]),
       )
 
-      probeVectors.add(spiceVector)
+      if (spiceAnalysisName) {
+        probeVectors.add(spiceVector)
+      }
       currentProbeVectorMappings.push({
         simulation_current_probe_id: probe.simulation_current_probe_id,
         name: probe.name,
@@ -343,20 +357,22 @@ export const processSimulationExperiment = ({
     }
   }
 
-  if (probeVectors.size > 0) {
-    const spiceProbeVectors = [...probeVectors].join(" ")
-    const print = new Print({
-      analysis: spiceAnalysisName,
-      expressions: [spiceProbeVectors],
-    })
-    print.command = ".PRINT"
-    netlist.printStatements.push(print.getString())
+  if (activeSpiceExperiment && spiceAnalysisName) {
+    if (probeVectors.size > 0) {
+      const spiceProbeVectors = [...probeVectors].join(" ")
+      const print = new Print({
+        analysis: spiceAnalysisName,
+        expressions: [spiceProbeVectors],
+      })
+      print.command = ".PRINT"
+      netlist.printStatements.push(print.getString())
 
-    const save = new Save([spiceProbeVectors])
-    save.command = ".SAVE"
-    netlist.saveStatements.push(save.getString())
+      const save = new Save([spiceProbeVectors])
+      save.command = ".SAVE"
+      netlist.saveStatements.push(save.getString())
+    }
+
+    netlist.analysisCommand =
+      buildAnalysisCommand(activeSpiceExperiment)?.getString() ?? null
   }
-
-  netlist.analysisCommand =
-    buildAnalysisCommand(simulationExperiment)?.getString() ?? null
 }
