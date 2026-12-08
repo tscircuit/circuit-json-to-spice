@@ -135,14 +135,17 @@ export function circuitJsonToSpice(
     }
   }
 
-  for (const simSource of su(circuitJson).simulation_voltage_source.list()) {
-    const neg_port_id =
-      (simSource as any).negative_source_port_id ??
-      (simSource as any).terminal2_source_port_id
-    if (neg_port_id) {
-      const gnd_net = connMap.getNetConnectedToId(neg_port_id)
-      if (gnd_net) {
-        groundNets.add(gnd_net)
+  if (groundNets.size === 0) {
+    for (const simSource of su(circuitJson).simulation_voltage_source.list()) {
+      const neg_port_id =
+        (simSource as any).negative_source_port_id ??
+        (simSource as any).terminal2_source_port_id
+      if (neg_port_id) {
+        const gnd_net = connMap.getNetConnectedToId(neg_port_id)
+        if (gnd_net) {
+          groundNets.add(gnd_net)
+          break
+        }
       }
     }
   }
