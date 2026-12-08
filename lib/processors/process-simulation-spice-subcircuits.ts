@@ -2,25 +2,23 @@ import type { SimulationSpiceSubcircuit } from "circuit-json"
 import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { SubcircuitCallCommand } from "lib/spice-commands"
-import { parseSpiceNetlist } from "spicets"
+import { parseSpiceSubckt } from "./parse-spice-subckt"
 
-export function parseSpiceSubckt(
-  source: string,
-): { modelName: string; pinNames: string[] } | null {
-  const subckt = parseSpiceNetlist(source).subckts[0]
-  if (!subckt || subckt.pins.length === 0) return null
-  return {
-    modelName: subckt.name,
-    pinNames: subckt.pins.map((pin) => pin.name),
-  }
-}
+export { parseSpiceSubckt }
 
-export function processSimulationSpiceSubcircuits(
-  netlist: SpiceNetlist,
-  simulationSpiceSubcircuits: SimulationSpiceSubcircuit[],
-  nodeMap: Map<string, string>,
-  allocateFloatingNode?: () => string,
-) {
+type SourcePortId = string
+
+export function processSimulationSpiceSubcircuits({
+  netlist,
+  simulationSpiceSubcircuits,
+  nodeMap,
+  allocateFloatingNode,
+}: {
+  netlist: SpiceNetlist
+  simulationSpiceSubcircuits: SimulationSpiceSubcircuit[]
+  nodeMap: Map<SourcePortId, string>
+  allocateFloatingNode?: () => string
+}) {
   if (simulationSpiceSubcircuits.length === 0) return
 
   let fallbackFloatingNodeCounter = 1
@@ -50,17 +48,17 @@ export function processSimulationSpiceSubcircuits(
     )
 
     const pinMap = simulationSpiceSubcircuit.spice_pin_to_source_port_map
-    const lowercasePinMap = new Map<string, string>()
+    const lowercasePinMap: Record<string, string> = {}
     for (const [key, portId] of Object.entries(pinMap)) {
       const lowerKey = key.toLowerCase()
-      if (!lowercasePinMap.has(lowerKey)) {
-        lowercasePinMap.set(lowerKey, portId)
+      if (!(lowerKey in lowercasePinMap)) {
+        lowercasePinMap[lowerKey] = portId
       }
     }
 
     const nodes = pinNames.map((spicePinName) => {
       const sourcePortId =
-        pinMap[spicePinName] ?? lowercasePinMap.get(spicePinName.toLowerCase())
+        pinMap[spicePinName] ?? lowercasePinMap[spicePinName.toLowerCase()]
       if (sourcePortId !== undefined) {
         const mappedNode = nodeMap.get(sourcePortId)
         if (mappedNode !== undefined) return mappedNode
