@@ -19,8 +19,13 @@ export function processSimulationSpiceSubcircuits(
   netlist: SpiceNetlist,
   simulationSpiceSubcircuits: SimulationSpiceSubcircuit[],
   nodeMap: Map<string, string>,
+  allocateFloatingNode?: () => string,
 ) {
   if (simulationSpiceSubcircuits.length === 0) return
+
+  let fallbackFloatingNodeCounter = 1
+  const nextFloatingNode =
+    allocateFloatingNode ?? (() => `N_FLOAT_${fallbackFloatingNodeCounter++}`)
 
   for (const simulationSpiceSubcircuit of simulationSpiceSubcircuits) {
     const parsedSubckt = parseSpiceSubckt(
@@ -44,10 +49,23 @@ export function processSimulationSpiceSubcircuits(
       ].join("\n"),
     )
 
+    const pinMap = simulationSpiceSubcircuit.spice_pin_to_source_port_map
+    const lowercasePinMap = new Map<string, string>()
+    for (const [key, portId] of Object.entries(pinMap)) {
+      const lowerKey = key.toLowerCase()
+      if (!lowercasePinMap.has(lowerKey)) {
+        lowercasePinMap.set(lowerKey, portId)
+      }
+    }
+
     const nodes = pinNames.map((spicePinName) => {
       const sourcePortId =
-        simulationSpiceSubcircuit.spice_pin_to_source_port_map[spicePinName]
-      return nodeMap.get(sourcePortId) ?? "0"
+        pinMap[spicePinName] ?? lowercasePinMap.get(spicePinName.toLowerCase())
+      if (sourcePortId !== undefined) {
+        const mappedNode = nodeMap.get(sourcePortId)
+        if (mappedNode !== undefined) return mappedNode
+      }
+      return nextFloatingNode()
     })
 
     const subcircuitCallCommand = new SubcircuitCallCommand({

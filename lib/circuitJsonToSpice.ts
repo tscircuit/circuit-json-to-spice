@@ -335,6 +335,7 @@ export function circuitJsonToSpice(
     netlist,
     simulationSpiceSubcircuits,
     nodeMap,
+    () => `N${nodeCounter++}`,
   )
 
   const simulationExperiment = circuitJson.find(
