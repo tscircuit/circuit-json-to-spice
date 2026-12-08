@@ -331,11 +331,12 @@ export function circuitJsonToSpice(
 
   processSimulationOpAmps(netlist, simulationOpAmps, nodeMap)
 
-  processSimulationSpiceSubcircuits(
+  processSimulationSpiceSubcircuits({
     netlist,
     simulationSpiceSubcircuits,
     nodeMap,
-  )
+    allocateFloatingNode: () => `N${nodeCounter++}`,
+  })
 
   const simulationExperiment = circuitJson.find(
     (elm) => elm.type === "simulation_experiment",
