@@ -23,6 +23,7 @@ import { processSimpleInductor } from "./processors/simple-inductor"
 import { processSimpleMosfet } from "./processors/simple-mosfet"
 import { processSimpleTransistor } from "./processors/simple-transistor"
 import { processSimulationVoltageSources } from "./processors/process-simulation-voltage-sources"
+import { processSimulationCurrentProbes } from "./processors/process-simulation-current-probes"
 import { processSimulationCurrentSources } from "./processors/process-simulation-current-sources"
 import { processSimulationExperiment } from "./processors/process-simulation-experiment"
 import { processSimulationOpAmps } from "./processors/process-simulation-op-amp"
@@ -337,6 +338,13 @@ export function circuitJsonToSpice(
     nodeMap,
   )
 
+  const currentProbeVectorMappings = processSimulationCurrentProbes({
+    netlist,
+    simulationCurrentProbes,
+    sourceTraces,
+    nodeMap,
+  })
+
   const simulationExperiment = circuitJson.find(
     (elm) => elm.type === "simulation_experiment",
   )
@@ -346,6 +354,7 @@ export function circuitJsonToSpice(
       simulationExperiment,
       simulationVoltageProbes: simulationProbes,
       simulationCurrentProbes,
+      currentProbeVectorMappings,
       sourceTraces,
       nodeMap,
     })

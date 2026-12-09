@@ -4,12 +4,15 @@ import type {
   SimulationVoltageProbe,
   SourceTrace,
 } from "circuit-json"
-import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
-import { VoltageSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
 import { Ac, Dc, Op, Options, Print, Save, Tran } from "spicets"
-import { formatNumberForSpice, sanitizeIdentifier } from "./helpers"
+import { formatNumberForSpice } from "./helpers"
+import {
+  type CurrentProbeVectorMapping,
+  processSimulationCurrentProbes,
+  resolveNodeNameFromSourcePortOrNet,
+} from "./process-simulation-current-probes"
 
 const spiceOptionOrder = ["method", "reltol", "abstol", "vntol"] as const
 
@@ -20,51 +23,6 @@ interface VoltageProbeVectorMapping {
   source_node_name: string
   reference_node_name?: string
 }
-
-interface CurrentProbeVectorMapping {
-  simulation_current_probe_id: string
-  name?: string
-  spice_vector: string
-  sense_voltage_source_name: string
-  positive_node_name: string
-  negative_node_name: string
-}
-
-const getPortIdFromNetId = (sourceTraces: SourceTrace[], netId: string) => {
-  const trace = sourceTraces.find((t) =>
-    t.connected_source_net_ids.includes(netId),
-  )
-  return trace?.connected_source_port_ids[0]
-}
-
-const resolveNodeNameFromSourcePortOrNet = ({
-  sourcePortId,
-  sourceNetId,
-  sourceTraces,
-  nodeMap,
-}: {
-  sourcePortId?: string
-  sourceNetId?: string
-  sourceTraces: SourceTrace[]
-  nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
-}) => {
-  if (sourcePortId) {
-    return nodeMap.get(sourcePortId)
-  }
-
-  if (!sourceNetId) return undefined
-
-  const sourcePortIdFromNet = getPortIdFromNetId(sourceTraces, sourceNetId)
-  if (!sourcePortIdFromNet) return undefined
-
-  return nodeMap.get(sourcePortIdFromNet)
-}
-
-const getSenseVoltageSourceName = (probe: SimulationCurrentProbe) =>
-  sanitizeIdentifier(
-    `sense_${probe.simulation_current_probe_id}`,
-    "sense_current_probe",
-  )
 
 const getSpiceAnalysisName = (
   experimentType: SimulationExperiment["experiment_type"],
@@ -178,6 +136,7 @@ export const processSimulationExperiment = ({
   simulationExperiment,
   simulationVoltageProbes,
   simulationCurrentProbes,
+  currentProbeVectorMappings,
   sourceTraces,
   nodeMap,
 }: {
@@ -185,6 +144,7 @@ export const processSimulationExperiment = ({
   simulationExperiment: SimulationExperiment
   simulationVoltageProbes: SimulationVoltageProbe[]
   simulationCurrentProbes: SimulationCurrentProbe[]
+  currentProbeVectorMappings?: CurrentProbeVectorMapping[]
   sourceTraces: SourceTrace[]
   nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
 }) => {
@@ -277,69 +237,21 @@ export const processSimulationExperiment = ({
     }
   }
 
-  // Current probes are inline ammeter elements, so the 0V sense source is part
-  // of the simulated topology even when the experiment does not print current.
-  if (simulationCurrentProbes.length > 0) {
-    const senseVoltageSourceNames = new Set<string>()
-    const currentProbeVectorMappings: CurrentProbeVectorMapping[] = []
+  const resolvedCurrentProbeVectorMappings =
+    currentProbeVectorMappings ??
+    processSimulationCurrentProbes({
+      netlist,
+      simulationCurrentProbes,
+      sourceTraces,
+      nodeMap,
+    })
 
-    for (const probe of simulationCurrentProbes) {
-      const positiveNodeName = resolveNodeNameFromSourcePortOrNet({
-        sourcePortId: probe.positive_source_port_id,
-        sourceNetId: probe.positive_source_net_id,
-        sourceTraces,
-        nodeMap,
-      })
-      const negativeNodeName = resolveNodeNameFromSourcePortOrNet({
-        sourcePortId: probe.negative_source_port_id,
-        sourceNetId: probe.negative_source_net_id,
-        sourceTraces,
-        nodeMap,
-      })
-
-      if (!positiveNodeName || !negativeNodeName) continue
-
-      const senseVoltageSourceBaseName = getSenseVoltageSourceName(probe)
-      let senseVoltageSourceName = senseVoltageSourceBaseName
-      let duplicateIndex = 2
-      while (senseVoltageSourceNames.has(senseVoltageSourceName)) {
-        senseVoltageSourceName = `${senseVoltageSourceBaseName}_${duplicateIndex++}`
-      }
-      senseVoltageSourceNames.add(senseVoltageSourceName)
-
-      const spiceSenseVoltageSourceName = `V${senseVoltageSourceName}`
-      const spiceVector = `I(${spiceSenseVoltageSourceName})`
-      const voltageSourceCmd = new VoltageSourceCommand({
-        name: senseVoltageSourceName,
-        positiveNode: positiveNodeName,
-        negativeNode: negativeNodeName,
-        value: "DC 0",
-      })
-
-      netlist.addComponent(
-        new SpiceComponent(senseVoltageSourceName, voltageSourceCmd, [
-          positiveNodeName,
-          negativeNodeName,
-        ]),
+  if (resolvedCurrentProbeVectorMappings.length > 0) {
+    for (const mapping of resolvedCurrentProbeVectorMappings) {
+      probeVectors.add(mapping.spice_vector)
+      netlist.metadataComments.push(
+        `* tscircuit_current_probe ${JSON.stringify(mapping)}`,
       )
-
-      probeVectors.add(spiceVector)
-      currentProbeVectorMappings.push({
-        simulation_current_probe_id: probe.simulation_current_probe_id,
-        name: probe.name,
-        spice_vector: spiceVector,
-        sense_voltage_source_name: spiceSenseVoltageSourceName,
-        positive_node_name: positiveNodeName,
-        negative_node_name: negativeNodeName,
-      })
-    }
-
-    if (currentProbeVectorMappings.length > 0) {
-      for (const mapping of currentProbeVectorMappings) {
-        netlist.metadataComments.push(
-          `* tscircuit_current_probe ${JSON.stringify(mapping)}`,
-        )
-      }
     }
   }
 
