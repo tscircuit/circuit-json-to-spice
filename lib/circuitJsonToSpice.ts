@@ -10,6 +10,7 @@ import type {
   SourceSimpleDiode,
   SourceSimpleLed,
   SourceSimpleMosfet,
+  SourceSimplePotentiometer,
   SourceSimpleSwitch,
   SourceSimpleTransistor,
 } from "circuit-json"
@@ -21,6 +22,7 @@ import { processSimpleCapacitor } from "./processors/simple-capacitor"
 import { processSimpleDiode, processSimpleLed } from "./processors/simple-diode"
 import { processSimpleInductor } from "./processors/simple-inductor"
 import { processSimpleMosfet } from "./processors/simple-mosfet"
+import { processSimplePotentiometer } from "./processors/simple-potentiometer"
 import { processSimpleTransistor } from "./processors/simple-transistor"
 import { processSimulationVoltageSources } from "./processors/process-simulation-voltage-sources"
 import { processSimulationCurrentSources } from "./processors/process-simulation-current-sources"
@@ -307,6 +309,16 @@ export function circuitJsonToSpice(
             componentPorts,
             nodeMap,
           })
+          break
+        }
+        case "simple_potentiometer": {
+          for (const resistor of processSimplePotentiometer({
+            component: component as SourceSimplePotentiometer,
+            componentPorts,
+            nodeMap,
+          })) {
+            netlist.addComponent(resistor)
+          }
           break
         }
       }

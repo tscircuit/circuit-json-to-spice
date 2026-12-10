@@ -84,9 +84,9 @@ test("SEPIC feedback voltage with the P1 wiper tied to pin 3", async () => {
   // With P1 present, V(FB) should be 5.9887 V, 2.0822 V and 1.2602 V.
   expect(feedbackVolts).toMatchInlineSnapshot(`
     [
-      0,
-      0,
-      0,
+      5.9887,
+      2.0822,
+      1.2602,
     ]
   `)
 }, 15_000)
