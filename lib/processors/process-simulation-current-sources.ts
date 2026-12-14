@@ -49,13 +49,17 @@ export const processSimulationCurrentSources = ({
           const pulsedCurrent =
             initialCurrent + (simulationCurrentSource.peak_to_peak_current ?? 0)
           const frequencyHz = simulationCurrentSource.frequency ?? 0
-          const periodSeconds = frequencyHz === 0 ? Infinity : 1 / frequencyHz
-          const dutyCycle = simulationCurrentSource.duty_cycle ?? 0.5
-          const pulseWidthSeconds = periodSeconds * dutyCycle
-          const delaySeconds = 0
-          const riseTime = "1n"
-          const fallTime = "1n"
-          sourceExpression = `PULSE(${initialCurrent} ${pulsedCurrent} ${delaySeconds} ${riseTime} ${fallTime} ${pulseWidthSeconds} ${periodSeconds})`
+          if (frequencyHz > 0) {
+            const periodSeconds = 1 / frequencyHz
+            const dutyCycle = simulationCurrentSource.duty_cycle ?? 0.5
+            const pulseWidthSeconds = periodSeconds * dutyCycle
+            const delaySeconds = 0
+            const riseTime = "1n"
+            const fallTime = "1n"
+            sourceExpression = `PULSE(${initialCurrent} ${pulsedCurrent} ${delaySeconds} ${riseTime} ${fallTime} ${pulseWidthSeconds} ${periodSeconds})`
+          } else {
+            sourceExpression = `DC ${initialCurrent}`
+          }
         } else if (simulationCurrentSource.current !== undefined) {
           sourceExpression = `DC ${simulationCurrentSource.current}`
         }
@@ -90,15 +94,23 @@ export const processSimulationCurrentSources = ({
     } else {
       // DC Source
       const legacyPositiveSourceId =
-        "terminal1_source_port_id" in simulationCurrentSource &&
+        ("terminal1_source_port_id" in simulationCurrentSource &&
         typeof simulationCurrentSource.terminal1_source_port_id === "string"
           ? simulationCurrentSource.terminal1_source_port_id
-          : undefined
+          : undefined) ??
+        ("terminal1_source_net_id" in simulationCurrentSource &&
+        typeof simulationCurrentSource.terminal1_source_net_id === "string"
+          ? simulationCurrentSource.terminal1_source_net_id
+          : undefined)
       const legacyNegativeSourceId =
-        "terminal2_source_port_id" in simulationCurrentSource &&
+        ("terminal2_source_port_id" in simulationCurrentSource &&
         typeof simulationCurrentSource.terminal2_source_port_id === "string"
           ? simulationCurrentSource.terminal2_source_port_id
-          : undefined
+          : undefined) ??
+        ("terminal2_source_net_id" in simulationCurrentSource &&
+        typeof simulationCurrentSource.terminal2_source_net_id === "string"
+          ? simulationCurrentSource.terminal2_source_net_id
+          : undefined)
       const positiveSourceId =
         simulationCurrentSource.positive_source_port_id ??
         simulationCurrentSource.positive_source_net_id ??
@@ -111,12 +123,18 @@ export const processSimulationCurrentSources = ({
       if (positiveSourceId && negativeSourceId) {
         const positiveNode = nodeMap.get(positiveSourceId) || "0"
         const negativeNode = nodeMap.get(negativeSourceId) || "0"
+        const dcValue =
+          simulationCurrentSource.current !== undefined
+            ? `DC ${simulationCurrentSource.current}`
+            : simulationCurrentSource.ac_magnitude !== undefined
+              ? ""
+              : "DC 0"
 
         const currentSourceCmd = new CurrentSourceCommand({
           name: simulationCurrentSource.simulation_current_source_id,
           positiveNode,
           negativeNode,
-          value: `DC ${simulationCurrentSource.current}`,
+          value: dcValue,
           acMagnitude:
             simulationCurrentSource.ac_magnitude === undefined
               ? undefined
