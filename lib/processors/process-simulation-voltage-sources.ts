@@ -52,33 +52,41 @@ export const processSimulationVoltageSources = ({
             0
           const frequencyHz = simulationVoltageSource.frequency ?? 0
           const periodFromFrequencySeconds =
-            frequencyHz === 0 ? Infinity : 1 / frequencyHz
+            frequencyHz > 0 ? 1 / frequencyHz : Number.POSITIVE_INFINITY
           const periodSeconds =
             simulationVoltageSource.period === undefined
               ? periodFromFrequencySeconds
               : simulationVoltageSource.period / 1000
-          const dutyCycle = simulationVoltageSource.duty_cycle ?? 0.5
-          const pulseWidthSeconds = periodSeconds * dutyCycle
-          const delaySeconds =
-            simulationVoltageSource.pulse_delay !== undefined
-              ? simulationVoltageSource.pulse_delay / 1000
-              : 0
-          const riseTime =
-            simulationVoltageSource.rise_time !== undefined
-              ? formatSecondsForSpice(simulationVoltageSource.rise_time / 1000)
-              : "1n"
-          const fallTime =
-            simulationVoltageSource.fall_time !== undefined
-              ? formatSecondsForSpice(simulationVoltageSource.fall_time / 1000)
-              : "1n"
-          const pulseWidthText =
-            simulationVoltageSource.pulse_width === undefined
-              ? formatSecondsForSpice(pulseWidthSeconds)
-              : formatSecondsForSpice(
-                  simulationVoltageSource.pulse_width / 1000,
-                )
-          const periodText = formatSecondsForSpice(periodSeconds)
-          sourceExpression = `PULSE(${initialVoltage} ${pulsedVoltage} ${formatSecondsForSpice(delaySeconds)} ${riseTime} ${fallTime} ${pulseWidthText} ${periodText})`
+          if (Number.isFinite(periodSeconds) && periodSeconds > 0) {
+            const dutyCycle = simulationVoltageSource.duty_cycle ?? 0.5
+            const pulseWidthSeconds = periodSeconds * dutyCycle
+            const delaySeconds =
+              simulationVoltageSource.pulse_delay !== undefined
+                ? simulationVoltageSource.pulse_delay / 1000
+                : 0
+            const riseTime =
+              simulationVoltageSource.rise_time !== undefined
+                ? formatSecondsForSpice(
+                    simulationVoltageSource.rise_time / 1000,
+                  )
+                : "1n"
+            const fallTime =
+              simulationVoltageSource.fall_time !== undefined
+                ? formatSecondsForSpice(
+                    simulationVoltageSource.fall_time / 1000,
+                  )
+                : "1n"
+            const pulseWidthText =
+              simulationVoltageSource.pulse_width === undefined
+                ? formatSecondsForSpice(pulseWidthSeconds)
+                : formatSecondsForSpice(
+                    simulationVoltageSource.pulse_width / 1000,
+                  )
+            const periodText = formatSecondsForSpice(periodSeconds)
+            sourceExpression = `PULSE(${initialVoltage} ${pulsedVoltage} ${formatSecondsForSpice(delaySeconds)} ${riseTime} ${fallTime} ${pulseWidthText} ${periodText})`
+          } else {
+            sourceExpression = `DC ${simulationVoltageSource.voltage ?? 0}`
+          }
         } else if (simulationVoltageSource.voltage !== undefined) {
           sourceExpression = `DC ${simulationVoltageSource.voltage}`
         }
@@ -112,18 +120,26 @@ export const processSimulationVoltageSources = ({
       }
     } else {
       // DC Source (is_dc_source is true or undefined)
-      // Fall back to terminal1/terminal2 (the AC path already uses these) so a
-      // DC source that only has terminal port ids isn't silently dropped.
+      // Fall back to terminal1/terminal2 port or net ids (matching the AC path)
+      // so a DC source using terminal ids isn't silently dropped.
       const legacyPositiveSourceId =
-        "terminal1_source_port_id" in simulationVoltageSource &&
+        ("terminal1_source_port_id" in simulationVoltageSource &&
         typeof simulationVoltageSource.terminal1_source_port_id === "string"
           ? simulationVoltageSource.terminal1_source_port_id
-          : undefined
+          : undefined) ??
+        ("terminal1_source_net_id" in simulationVoltageSource &&
+        typeof simulationVoltageSource.terminal1_source_net_id === "string"
+          ? simulationVoltageSource.terminal1_source_net_id
+          : undefined)
       const legacyNegativeSourceId =
-        "terminal2_source_port_id" in simulationVoltageSource &&
+        ("terminal2_source_port_id" in simulationVoltageSource &&
         typeof simulationVoltageSource.terminal2_source_port_id === "string"
           ? simulationVoltageSource.terminal2_source_port_id
-          : undefined
+          : undefined) ??
+        ("terminal2_source_net_id" in simulationVoltageSource &&
+        typeof simulationVoltageSource.terminal2_source_net_id === "string"
+          ? simulationVoltageSource.terminal2_source_net_id
+          : undefined)
       const positiveSourceId =
         simulationVoltageSource.positive_source_port_id ??
         simulationVoltageSource.positive_source_net_id ??
@@ -136,12 +152,18 @@ export const processSimulationVoltageSources = ({
       if (positiveSourceId && negativeSourceId) {
         const positiveNode = nodeMap.get(positiveSourceId) || "0"
         const negativeNode = nodeMap.get(negativeSourceId) || "0"
+        const dcValue =
+          simulationVoltageSource.voltage !== undefined
+            ? `DC ${simulationVoltageSource.voltage}`
+            : simulationVoltageSource.ac_magnitude !== undefined
+              ? ""
+              : "DC 0"
 
         const voltageSourceCmd = new VoltageSourceCommand({
           name: simulationVoltageSource.simulation_voltage_source_id,
           positiveNode,
           negativeNode,
-          value: `DC ${simulationVoltageSource.voltage}`,
+          value: dcValue,
           acMagnitude:
             simulationVoltageSource.ac_magnitude === undefined
               ? undefined
