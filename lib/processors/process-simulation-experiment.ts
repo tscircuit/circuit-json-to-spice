@@ -298,6 +298,11 @@ export const processSimulationExperiment = ({
       })
 
       if (!positiveNodeName || !negativeNodeName) continue
+      // A probe across one electrical node has no branch to measure.
+      // ngspice aborts on a 0 V source shorted to itself.
+      if (positiveNodeName.toLowerCase() === negativeNodeName.toLowerCase()) {
+        continue
+      }
 
       const senseVoltageSourceBaseName = getSenseVoltageSourceName(probe)
       let senseVoltageSourceName = senseVoltageSourceBaseName

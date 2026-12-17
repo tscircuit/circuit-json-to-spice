@@ -248,3 +248,55 @@ test("current and voltage probes emit one merged .PRINT and .SAVE", () => {
   expect(printStatements).toEqual([".PRINT TRAN V(VPROBE_POS) I(Vsense_cp1)"])
   expect(saveStatements).toEqual([".SAVE V(VPROBE_POS) I(Vsense_cp1)"])
 })
+
+test("two ports on one trace do not create a shorted sense source", () => {
+  const spice = circuitJsonToSpice([
+    ...baseCircuit,
+    currentProbe({
+      type: "simulation_current_probe",
+      simulation_current_probe_id: "shorted",
+      positive_source_port_id: "R1_p2",
+      negative_source_port_id: "AM1_p1",
+    }),
+  ]).toSpiceString()
+
+  expect(spice).not.toContain("Vsense_")
+  expect(spice).not.toContain("tscircuit_current_probe")
+  expect(spice).not.toContain(".PRINT")
+  expect(spice).not.toContain(".SAVE")
+})
+
+test("a current probe across net aliases leaves a valid series probe intact", () => {
+  const spice = circuitJsonToSpice([
+    ...baseCircuit,
+    {
+      type: "source_net",
+      source_net_id: "alias",
+      name: "ALIAS",
+      member_source_group_ids: [],
+    },
+    {
+      type: "source_trace",
+      source_trace_id: "t_alias",
+      connected_source_port_ids: ["AM1_p1"],
+      connected_source_net_ids: ["alias"],
+    },
+    currentProbe({
+      type: "simulation_current_probe",
+      simulation_current_probe_id: "shorted",
+      positive_source_net_id: "net_probe_pos",
+      negative_source_net_id: "alias",
+    }),
+    currentProbe({
+      type: "simulation_current_probe",
+      simulation_current_probe_id: "series",
+      positive_source_port_id: "AM1_p1",
+      negative_source_port_id: "AM1_p2",
+    }),
+  ]).toSpiceString()
+
+  expect(spice).not.toContain("shorted")
+  expect(spice).toContain("Vsense_series N1 N2 DC 0")
+  expect(spice).toContain(".PRINT TRAN I(Vsense_series)")
+  expect(spice).toContain(".SAVE I(Vsense_series)")
+})
