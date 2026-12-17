@@ -126,13 +126,22 @@ export function circuitJsonToSpice(
     }
   }
 
-  // Find ground node from ports named "GND"
-  const groundPorts = sourcePorts.filter((p) => p.name?.toLowerCase() === "gnd")
-  for (const groundPort of groundPorts) {
-    const groundNet = connMap.getNetConnectedToId(groundPort.source_port_id)
-    if (groundNet) {
-      groundNets.add(groundNet)
-    }
+  // A ground symbol can have an ordinary pin name such as "pin1".
+  const groundComponentIds = new Set(
+    sourceComponents
+      .filter((component) => component.ftype === "simple_ground")
+      .map((component) => component.source_component_id),
+  )
+  const groundSymbolPortIds = new Set<string>()
+  for (const port of sourcePorts) {
+    const isGroundSymbol =
+      port.source_component_id !== undefined &&
+      groundComponentIds.has(port.source_component_id)
+    if (!isGroundSymbol && port.name?.toLowerCase() !== "gnd") continue
+    if (isGroundSymbol) groundSymbolPortIds.add(port.source_port_id)
+
+    const groundNet = connMap.getNetConnectedToId(port.source_port_id)
+    if (groundNet) groundNets.add(groundNet)
   }
 
   for (const simSource of su(circuitJson).simulation_voltage_source.list()) {
@@ -200,6 +209,9 @@ export function circuitJsonToSpice(
         netToNodeName.set(net, `N${nodeCounter++}`)
       }
       nodeMap.set(portId, netToNodeName.get(net)!)
+    } else if (groundSymbolPortIds.has(portId)) {
+      // A simulation source can reference a ground pin directly, without a trace.
+      nodeMap.set(portId, "0")
     }
   }
 

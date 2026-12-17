@@ -82,6 +82,77 @@ test("simulate resistor divider containing a zero-ohm resistor", async () => {
   expect(result.variableNames).toContain("v(n1)")
 })
 
+test("simple_ground pins share the SPICE reference without a named GND net", async () => {
+  const circuit: AnyCircuitElement[] = [
+    ...["G1", "G2"].flatMap((id): AnyCircuitElement[] => [
+      {
+        type: "source_component",
+        source_component_id: id,
+        name: id,
+        ftype: "simple_ground",
+      },
+      {
+        type: "source_port",
+        source_component_id: id,
+        source_port_id: `${id}_pin`,
+        name: "pin1",
+        pin_number: 1,
+      },
+    ]),
+    {
+      type: "source_component",
+      source_component_id: "load",
+      name: "R1",
+      ftype: "simple_resistor",
+      resistance: 1000,
+    },
+    {
+      type: "source_port",
+      source_component_id: "load",
+      source_port_id: "out",
+      name: "pin1",
+      pin_number: 1,
+    },
+    {
+      type: "source_port",
+      source_component_id: "load",
+      source_port_id: "return",
+      name: "pin2",
+      pin_number: 2,
+    },
+    {
+      type: "source_trace",
+      source_trace_id: "t1",
+      connected_source_port_ids: ["return", "G1_pin"],
+      connected_source_net_ids: [],
+    },
+    {
+      type: "simulation_current_source",
+      simulation_current_source_id: "bias",
+      is_dc_source: true,
+      positive_source_port_id: "G2_pin",
+      negative_source_port_id: "out",
+      current: 0.001,
+    },
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "op",
+      name: "Bias",
+      experiment_type: "spice_dc_operating_point",
+    },
+  ]
+
+  const spice = circuitJsonToSpice(circuit).toSpiceString()
+  expect(spice).toContain("RR1 N1 0 1K")
+  expect(spice).toContain("Ibias 0 N1 DC 0.001")
+  const sim = new Simulation()
+  await sim.start()
+  sim.setNetList(spice)
+  const result = await sim.runSim()
+  // 1 mA into a 1 kΩ load should produce 1 V relative to ground.
+  expect(result.data.find((v) => v.name === "v(n1)")?.values[0]).toBeCloseTo(1)
+})
+
 const roundNumber = (value: number, decimals: number) => {
   const factor = 10 ** decimals
   return Math.round(value * factor) / factor
