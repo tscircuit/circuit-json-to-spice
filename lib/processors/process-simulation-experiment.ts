@@ -9,7 +9,7 @@ import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { VoltageSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
 import { Ac, Dc, Op, Options, Print, Save, Tran } from "spicets"
-import { formatNumberForSpice, sanitizeIdentifier } from "./helpers"
+import { sanitizeIdentifier } from "./helpers"
 
 const spiceOptionOrder = ["method", "reltol", "abstol", "vntol"] as const
 
@@ -94,6 +94,14 @@ const getSpiceAcSweepType = (
   }
 }
 
+// Shift the decimal exponent to convert units without adding floating-point
+// noise or rounding away the difference between close start and stop times.
+const millisecondsToSeconds = (ms: number) => {
+  if (!Number.isFinite(ms)) return ms
+  const [coefficient, exponent] = ms.toExponential().split("e")
+  return Number(`${coefficient}e${Number(exponent) - 3}`)
+}
+
 const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
   if (simulationExperiment.experiment_type === "spice_transient_analysis") {
     const timePerStepMs = simulationExperiment.time_per_step
@@ -101,13 +109,11 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
     const startTimeMs = simulationExperiment.start_time_ms
     if (timePerStepMs === undefined || endTimeMs === undefined) return null
 
-    const startTimeSeconds = (startTimeMs ?? 0) / 1000
+    const startTimeSeconds = millisecondsToSeconds(startTimeMs ?? 0)
     return new Tran({
-      step: formatNumberForSpice(timePerStepMs / 1000),
-      stop: formatNumberForSpice(endTimeMs / 1000),
-      ...(startTimeSeconds > 0
-        ? { start: formatNumberForSpice(startTimeSeconds) }
-        : {}),
+      step: millisecondsToSeconds(timePerStepMs),
+      stop: millisecondsToSeconds(endTimeMs),
+      ...(startTimeSeconds > 0 ? { start: startTimeSeconds } : {}),
       uic: true,
     })
   }
@@ -141,9 +147,9 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
     }
     return new Dc({
       source: dcSweepSourceName,
-      start: formatNumberForSpice(dc_sweep_start),
-      stop: formatNumberForSpice(dc_sweep_stop),
-      step: formatNumberForSpice(dc_sweep_step),
+      start: dc_sweep_start,
+      stop: dc_sweep_stop,
+      step: dc_sweep_step,
     })
   }
 
@@ -168,8 +174,8 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
   return new Ac({
     sweep: spiceSweepType,
     points: sampleSetting,
-    start: formatNumberForSpice(ac_start_frequency_hz),
-    stop: formatNumberForSpice(ac_stop_frequency_hz),
+    start: ac_start_frequency_hz,
+    stop: ac_stop_frequency_hz,
   })
 }
 

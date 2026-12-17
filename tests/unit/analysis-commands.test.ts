@@ -154,3 +154,54 @@ test("current sources preserve DC bias and small-signal AC settings", () => {
 
   expect(spiceNetlist).toContain("Iiin OUT N1 DC 0.01 AC 0.002 90")
 })
+
+test("a microvolt DC sweep preserves distinct endpoints", () => {
+  const spiceNetlist = circuitJsonToSpice(
+    createCircuit({
+      type: "simulation_experiment",
+      simulation_experiment_id: "dc_fine",
+      name: "microvolt sweep",
+      experiment_type: "spice_dc_sweep",
+      dc_sweep_voltage_source_id: "vin",
+      dc_sweep_start: 3,
+      dc_sweep_stop: 3.000004,
+      dc_sweep_step: 0.000001,
+      dc_sweep_unit: "V",
+    }),
+  ).toSpiceString()
+
+  expect(spiceNetlist).toContain(".dc Vvin 3 3.000004 0.000001")
+})
+
+test("a narrow AC sweep preserves single-hertz resolution at 10 MHz", () => {
+  const spiceNetlist = circuitJsonToSpice(
+    createCircuit({
+      type: "simulation_experiment",
+      simulation_experiment_id: "ac_fine",
+      name: "resonance sweep",
+      experiment_type: "spice_ac_analysis",
+      ac_sweep_type: "linear",
+      ac_sample_count: 5,
+      ac_start_frequency_hz: 10_000_000,
+      ac_stop_frequency_hz: 10_000_004,
+    }),
+  ).toSpiceString()
+
+  expect(spiceNetlist).toContain(".ac lin 5 10000000 10000004")
+})
+
+test("a short transient window preserves distinct start and stop times", () => {
+  const spiceNetlist = circuitJsonToSpice(
+    createCircuit({
+      type: "simulation_experiment",
+      simulation_experiment_id: "tran_fine",
+      name: "late transient",
+      experiment_type: "spice_transient_analysis",
+      time_per_step: 0.001,
+      start_time_ms: 1000,
+      end_time_ms: 1000.004,
+    }),
+  ).toSpiceString()
+
+  expect(spiceNetlist).toContain(".tran 0.000001 1.000004 1 UIC")
+})
