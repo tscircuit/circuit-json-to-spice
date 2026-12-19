@@ -68,7 +68,7 @@ const getSenseVoltageSourceName = (probe: SimulationCurrentProbe) =>
 
 const getSpiceAnalysisName = (
   experimentType: SimulationExperiment["experiment_type"],
-) => {
+): "TRAN" | "OP" | "DC" | "AC" | null => {
   switch (experimentType) {
     case "spice_transient_analysis":
       return "TRAN"
@@ -78,8 +78,15 @@ const getSpiceAnalysisName = (
       return "DC"
     case "spice_ac_analysis":
       return "AC"
+    default:
+      return null
   }
 }
+
+export const isSpiceSimulationExperiment = (
+  simulationExperiment: SimulationExperiment,
+): boolean =>
+  getSpiceAnalysisName(simulationExperiment.experiment_type) !== null
 
 const getSpiceAcSweepType = (
   acSweepType: NonNullable<SimulationExperiment["ac_sweep_type"]>,
@@ -147,30 +154,34 @@ const buildAnalysisCommand = (simulationExperiment: SimulationExperiment) => {
     })
   }
 
-  const {
-    ac_sweep_type,
-    ac_samples_per_interval,
-    ac_sample_count,
-    ac_start_frequency_hz,
-    ac_stop_frequency_hz,
-  } = simulationExperiment
-  if (
-    ac_sweep_type === undefined ||
-    ac_start_frequency_hz === undefined ||
-    ac_stop_frequency_hz === undefined
-  ) {
-    return null
+  if (simulationExperiment.experiment_type === "spice_ac_analysis") {
+    const {
+      ac_sweep_type,
+      ac_samples_per_interval,
+      ac_sample_count,
+      ac_start_frequency_hz,
+      ac_stop_frequency_hz,
+    } = simulationExperiment
+    if (
+      ac_sweep_type === undefined ||
+      ac_start_frequency_hz === undefined ||
+      ac_stop_frequency_hz === undefined
+    ) {
+      return null
+    }
+    const sampleSetting =
+      ac_sweep_type === "linear" ? ac_sample_count : ac_samples_per_interval
+    if (sampleSetting === undefined) return null
+    const spiceSweepType = getSpiceAcSweepType(ac_sweep_type)
+    return new Ac({
+      sweep: spiceSweepType,
+      points: sampleSetting,
+      start: formatNumberForSpice(ac_start_frequency_hz),
+      stop: formatNumberForSpice(ac_stop_frequency_hz),
+    })
   }
-  const sampleSetting =
-    ac_sweep_type === "linear" ? ac_sample_count : ac_samples_per_interval
-  if (sampleSetting === undefined) return null
-  const spiceSweepType = getSpiceAcSweepType(ac_sweep_type)
-  return new Ac({
-    sweep: spiceSweepType,
-    points: sampleSetting,
-    start: formatNumberForSpice(ac_start_frequency_hz),
-    stop: formatNumberForSpice(ac_stop_frequency_hz),
-  })
+
+  return null
 }
 
 export const processSimulationExperiment = ({
@@ -191,6 +202,8 @@ export const processSimulationExperiment = ({
   const spiceAnalysisName = getSpiceAnalysisName(
     simulationExperiment.experiment_type,
   )
+  if (!spiceAnalysisName) return
+
   const probeVectors = new Set<string>()
 
   const spiceOptions = simulationExperiment.spice_options
