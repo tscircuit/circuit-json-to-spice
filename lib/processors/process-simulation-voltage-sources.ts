@@ -85,7 +85,8 @@ export const processSimulationVoltageSources = ({
 
         if (
           sourceExpression ||
-          simulationVoltageSource.ac_magnitude !== undefined
+          simulationVoltageSource.ac_magnitude !== undefined ||
+          simulationVoltageSource.ac_phase !== undefined
         ) {
           const voltageSourceCmd = new VoltageSourceCommand({
             name: simulationVoltageSource.simulation_voltage_source_id,

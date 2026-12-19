@@ -62,7 +62,8 @@ export const processSimulationCurrentSources = ({
 
         if (
           sourceExpression ||
-          simulationCurrentSource.ac_magnitude !== undefined
+          simulationCurrentSource.ac_magnitude !== undefined ||
+          simulationCurrentSource.ac_phase !== undefined
         ) {
           const currentSourceCmd = new CurrentSourceCommand({
             name: simulationCurrentSource.simulation_current_source_id,
