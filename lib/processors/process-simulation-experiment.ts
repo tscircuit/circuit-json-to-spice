@@ -30,22 +30,15 @@ interface CurrentProbeVectorMapping {
   negative_node_name: string
 }
 
-const getPortIdFromNetId = (sourceTraces: SourceTrace[], netId: string) => {
-  const trace = sourceTraces.find((t) =>
-    t.connected_source_net_ids.includes(netId),
-  )
-  return trace?.connected_source_port_ids[0]
-}
-
 const resolveNodeNameFromSourcePortOrNet = ({
   sourcePortId,
   sourceNetId,
-  sourceTraces,
+  firstPortByNet,
   nodeMap,
 }: {
   sourcePortId?: string
   sourceNetId?: string
-  sourceTraces: SourceTrace[]
+  firstPortByNet: ReadonlyMap<string, string | undefined>
   nodeMap: SourcePortOrNetIdToSpiceNodeNameMap
 }) => {
   if (sourcePortId) {
@@ -54,7 +47,7 @@ const resolveNodeNameFromSourcePortOrNet = ({
 
   if (!sourceNetId) return undefined
 
-  const sourcePortIdFromNet = getPortIdFromNetId(sourceTraces, sourceNetId)
+  const sourcePortIdFromNet = firstPortByNet.get(sourceNetId)
   if (!sourcePortIdFromNet) return undefined
 
   return nodeMap.get(sourcePortIdFromNet)
@@ -208,6 +201,16 @@ export const processSimulationExperiment = ({
     }
   }
 
+  const firstPortByNet = new Map<string, string | undefined>()
+  for (const trace of sourceTraces) {
+    for (const netId of trace.connected_source_net_ids) {
+      // Preserve the first matching trace even when it has no ports.
+      if (!firstPortByNet.has(netId)) {
+        firstPortByNet.set(netId, trace.connected_source_port_ids[0])
+      }
+    }
+  }
+
   // Process simulation voltage probes
   if (simulationVoltageProbes.length > 0) {
     const probeVectorMappings: VoltageProbeVectorMapping[] = []
@@ -216,7 +219,7 @@ export const processSimulationExperiment = ({
       const signalNodeName = resolveNodeNameFromSourcePortOrNet({
         sourcePortId: probe.signal_input_source_port_id,
         sourceNetId: probe.signal_input_source_net_id,
-        sourceTraces,
+        firstPortByNet,
         nodeMap,
       })
       if (!signalNodeName) continue
@@ -229,7 +232,7 @@ export const processSimulationExperiment = ({
         const referenceNodeName = resolveNodeNameFromSourcePortOrNet({
           sourcePortId: probe.reference_input_source_port_id,
           sourceNetId: probe.reference_input_source_net_id,
-          sourceTraces,
+          firstPortByNet,
           nodeMap,
         })
         if (referenceNodeName && referenceNodeName !== "0") {
@@ -287,13 +290,13 @@ export const processSimulationExperiment = ({
       const positiveNodeName = resolveNodeNameFromSourcePortOrNet({
         sourcePortId: probe.positive_source_port_id,
         sourceNetId: probe.positive_source_net_id,
-        sourceTraces,
+        firstPortByNet,
         nodeMap,
       })
       const negativeNodeName = resolveNodeNameFromSourcePortOrNet({
         sourcePortId: probe.negative_source_port_id,
         sourceNetId: probe.negative_source_net_id,
-        sourceTraces,
+        firstPortByNet,
         nodeMap,
       })
 
