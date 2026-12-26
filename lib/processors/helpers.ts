@@ -33,6 +33,12 @@ export function sanitizeIdentifier(value: string | undefined, prefix: string) {
   return sanitized
 }
 
+function formatPwlTimeForSpice(value: number) {
+  if (!Number.isFinite(value)) return `${value}`
+  if (value === 0) return "0"
+  return Number(value.toPrecision(12)).toString()
+}
+
 export function buildSimulationSwitchControlValue(
   simulationSwitch: SimulationSwitch | undefined,
 ) {
@@ -46,38 +52,86 @@ export function buildSimulationSwitchControlValue(
   }
 
   const startsClosed = simulationSwitch.starts_closed ?? false
-  const closesAt = simulationSwitch.closes_at ?? 0
-  const opensAt = simulationSwitch.opens_at
+  const closesAtSec =
+    simulationSwitch.closes_at !== undefined
+      ? simulationSwitch.closes_at / 1000
+      : undefined
+  const opensAtSec =
+    simulationSwitch.opens_at !== undefined
+      ? simulationSwitch.opens_at / 1000
+      : undefined
   const switchingFrequency = simulationSwitch.switching_frequency
 
-  const [initialVoltage, pulsedVoltage] = startsClosed
-    ? [highVoltage, lowVoltage]
-    : [lowVoltage, highVoltage]
-
   if (switchingFrequency && switchingFrequency > 0) {
+    const [initialVoltage, pulsedVoltage] = startsClosed
+      ? [highVoltage, lowVoltage]
+      : [lowVoltage, highVoltage]
     const period = 1 / switchingFrequency
+    const delaySec = Math.max((startsClosed ? opensAtSec : closesAtSec) ?? 0, 0)
+    const endSec = startsClosed ? closesAtSec : opensAtSec
     const widthFromOpenClose =
-      opensAt && opensAt > closesAt ? Math.min(opensAt - closesAt, period) : 0
+      endSec !== undefined && endSec > delaySec
+        ? Math.min(endSec - delaySec, period)
+        : 0
     const pulseWidth =
       widthFromOpenClose > 0 ? widthFromOpenClose : Math.max(period / 2, 1e-9)
 
-    return `PULSE(${formatNumberForSpice(initialVoltage)} ${formatNumberForSpice(pulsedVoltage)} ${formatNumberForSpice(closesAt)} ${riseTime} ${fallTime} ${formatNumberForSpice(pulseWidth)} ${formatNumberForSpice(period)})`
+    return `PULSE(${formatNumberForSpice(initialVoltage)} ${formatNumberForSpice(pulsedVoltage)} ${formatNumberForSpice(delaySec)} ${riseTime} ${fallTime} ${formatNumberForSpice(pulseWidth)} ${formatNumberForSpice(period)})`
   }
 
-  if (opensAt !== undefined && opensAt > closesAt) {
-    const pulseWidth = Math.max(opensAt - closesAt, 1e-9)
-    const period = closesAt + pulseWidth * 2
+  let currentVoltage = startsClosed ? highVoltage : lowVoltage
+  const rawEvents: Array<{ time: number; voltage: number }> = []
+  if (closesAtSec !== undefined) {
+    rawEvents.push({ time: closesAtSec, voltage: highVoltage })
+  }
+  if (opensAtSec !== undefined) {
+    rawEvents.push({ time: opensAtSec, voltage: lowVoltage })
+  }
+  rawEvents.sort((a, b) => a.time - b.time)
 
-    return `PULSE(${formatNumberForSpice(initialVoltage)} ${formatNumberForSpice(pulsedVoltage)} ${formatNumberForSpice(closesAt)} ${riseTime} ${fallTime} ${formatNumberForSpice(pulseWidth)} ${formatNumberForSpice(period)})`
+  for (const event of rawEvents) {
+    if (event.time <= 0) {
+      currentVoltage = event.voltage
+    }
   }
 
-  if (closesAt > 0) {
-    const period = closesAt * 2
-    const pulseWidth = Math.max(period / 2, 1e-9)
-    return `PULSE(${formatNumberForSpice(initialVoltage)} ${formatNumberForSpice(pulsedVoltage)} ${formatNumberForSpice(closesAt)} ${riseTime} ${fallTime} ${formatNumberForSpice(pulseWidth)} ${formatNumberForSpice(period)})`
+  const futureEvents = rawEvents.filter((event) => event.time > 0)
+  const points: Array<{ time: number; voltage: number }> = [
+    { time: 0, voltage: currentVoltage },
+  ]
+
+  for (let i = 0; i < futureEvents.length; i++) {
+    const event = futureEvents[i]!
+    if (event.voltage === currentVoltage) continue
+    const lastPoint = points[points.length - 1]!
+    if (event.time <= lastPoint.time) continue
+
+    const nextEvent = futureEvents
+      .slice(i + 1)
+      .find((next) => next.time > event.time && next.voltage !== event.voltage)
+    const defaultEdge = Math.max(1e-9, event.time * 1e-6)
+    const edgeDuration = nextEvent
+      ? Math.min(defaultEdge, (nextEvent.time - event.time) / 4)
+      : defaultEdge
+    const transitionEnd = event.time + edgeDuration
+
+    points.push({ time: event.time, voltage: currentVoltage })
+    points.push({ time: transitionEnd, voltage: event.voltage })
+    currentVoltage = event.voltage
   }
 
-  return `DC ${startsClosed ? highVoltage : lowVoltage}`
+  if (points.length === 1) {
+    return `DC ${currentVoltage}`
+  }
+
+  const pwlPairs = points
+    .map(
+      (point) =>
+        `${formatPwlTimeForSpice(point.time)} ${formatNumberForSpice(point.voltage)}`,
+    )
+    .join(" ")
+
+  return `PWL(${pwlPairs})`
 }
 
 export function formatNumberForSpice(value: number) {
