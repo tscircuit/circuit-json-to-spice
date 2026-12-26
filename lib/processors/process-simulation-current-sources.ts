@@ -3,7 +3,7 @@ import { SpiceComponent } from "lib/spice-classes/SpiceComponent"
 import type { SpiceNetlist } from "lib/spice-classes/SpiceNetlist"
 import { CurrentSourceCommand } from "lib/spice-commands"
 import type { SourcePortOrNetIdToSpiceNodeNameMap } from "lib/spice-node-map"
-import { formatNumberForSpice } from "./helpers"
+import { formatNumberForSpice, formatSecondsForSpice } from "./helpers"
 
 export const processSimulationCurrentSources = ({
   netlist,
@@ -56,6 +56,47 @@ export const processSimulationCurrentSources = ({
           const riseTime = "1n"
           const fallTime = "1n"
           sourceExpression = `PULSE(${initialCurrent} ${pulsedCurrent} ${delaySeconds} ${riseTime} ${fallTime} ${pulseWidthSeconds} ${periodSeconds})`
+        } else if (simulationCurrentSource.wave_shape === "triangle") {
+          const initialCurrent = simulationCurrentSource.current ?? 0
+          const peakCurrent =
+            initialCurrent + (simulationCurrentSource.peak_to_peak_current ?? 0)
+          const frequencyHz = simulationCurrentSource.frequency ?? 0
+          const periodSeconds = frequencyHz > 0 ? 1 / frequencyHz : undefined
+          if (
+            periodSeconds !== undefined &&
+            Number.isFinite(periodSeconds) &&
+            periodSeconds > 0
+          ) {
+            const dwellSeconds = Math.min(1e-9, periodSeconds / 1000)
+            const halfRampSeconds = periodSeconds / 2 - dwellSeconds
+            const rampText = formatSecondsForSpice(halfRampSeconds)
+            const dwellText = formatSecondsForSpice(dwellSeconds)
+            const periodText = formatSecondsForSpice(periodSeconds)
+            sourceExpression = `PULSE(${initialCurrent} ${peakCurrent} 0 ${rampText} ${rampText} ${dwellText} ${periodText})`
+          } else {
+            sourceExpression = `DC ${initialCurrent}`
+          }
+        } else if (simulationCurrentSource.wave_shape === "sawtooth") {
+          const initialCurrent = simulationCurrentSource.current ?? 0
+          const peakCurrent =
+            initialCurrent + (simulationCurrentSource.peak_to_peak_current ?? 0)
+          const frequencyHz = simulationCurrentSource.frequency ?? 0
+          const periodSeconds = frequencyHz > 0 ? 1 / frequencyHz : undefined
+          if (
+            periodSeconds !== undefined &&
+            Number.isFinite(periodSeconds) &&
+            periodSeconds > 0
+          ) {
+            const fallSeconds = Math.min(1e-9, periodSeconds / 1000)
+            const dwellSeconds = Math.min(
+              1e-9,
+              (periodSeconds - fallSeconds) / 1000,
+            )
+            const riseSeconds = periodSeconds - fallSeconds - dwellSeconds
+            sourceExpression = `PULSE(${initialCurrent} ${peakCurrent} 0 ${formatSecondsForSpice(riseSeconds)} ${formatSecondsForSpice(fallSeconds)} ${formatSecondsForSpice(dwellSeconds)} ${formatSecondsForSpice(periodSeconds)})`
+          } else {
+            sourceExpression = `DC ${initialCurrent}`
+          }
         } else if (simulationCurrentSource.current !== undefined) {
           sourceExpression = `DC ${simulationCurrentSource.current}`
         }
