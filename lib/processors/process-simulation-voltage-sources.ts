@@ -79,6 +79,80 @@ export const processSimulationVoltageSources = ({
                 )
           const periodText = formatSecondsForSpice(periodSeconds)
           sourceExpression = `PULSE(${initialVoltage} ${pulsedVoltage} ${formatSecondsForSpice(delaySeconds)} ${riseTime} ${fallTime} ${pulseWidthText} ${periodText})`
+        } else if (simulationVoltageSource.wave_shape === "triangle") {
+          const initialVoltage = 0
+          const peakVoltage =
+            simulationVoltageSource.voltage ??
+            simulationVoltageSource.peak_to_peak_voltage ??
+            0
+          const frequencyHz = simulationVoltageSource.frequency ?? 0
+          const periodSeconds =
+            simulationVoltageSource.period !== undefined
+              ? simulationVoltageSource.period / 1000
+              : frequencyHz > 0
+                ? 1 / frequencyHz
+                : undefined
+          const delaySeconds =
+            simulationVoltageSource.pulse_delay !== undefined
+              ? simulationVoltageSource.pulse_delay / 1000
+              : 0
+          if (
+            periodSeconds !== undefined &&
+            Number.isFinite(periodSeconds) &&
+            periodSeconds > 0
+          ) {
+            // ngspice treats PW=0 in PULSE() as unspecified (defaulting to TSTOP),
+            // so use a tiny non-zero peak dwell while keeping tr + pw + tf <= period.
+            const dwellSeconds = Math.min(1e-9, periodSeconds / 1000)
+            const halfRampSeconds = periodSeconds / 2 - dwellSeconds
+            const rampText = formatSecondsForSpice(halfRampSeconds)
+            const dwellText = formatSecondsForSpice(dwellSeconds)
+            const periodText = formatSecondsForSpice(periodSeconds)
+            sourceExpression = `PULSE(${initialVoltage} ${peakVoltage} ${formatSecondsForSpice(delaySeconds)} ${rampText} ${rampText} ${dwellText} ${periodText})`
+          } else {
+            sourceExpression = `DC ${peakVoltage}`
+          }
+        } else if (simulationVoltageSource.wave_shape === "sawtooth") {
+          const initialVoltage = 0
+          const peakVoltage =
+            simulationVoltageSource.voltage ??
+            simulationVoltageSource.peak_to_peak_voltage ??
+            0
+          const frequencyHz = simulationVoltageSource.frequency ?? 0
+          const periodSeconds =
+            simulationVoltageSource.period !== undefined
+              ? simulationVoltageSource.period / 1000
+              : frequencyHz > 0
+                ? 1 / frequencyHz
+                : undefined
+          const delaySeconds =
+            simulationVoltageSource.pulse_delay !== undefined
+              ? simulationVoltageSource.pulse_delay / 1000
+              : 0
+          if (
+            periodSeconds !== undefined &&
+            Number.isFinite(periodSeconds) &&
+            periodSeconds > 0
+          ) {
+            const explicitFallSeconds =
+              simulationVoltageSource.fall_time !== undefined
+                ? simulationVoltageSource.fall_time / 1000
+                : undefined
+            const fallSeconds =
+              explicitFallSeconds !== undefined &&
+              explicitFallSeconds > 0 &&
+              explicitFallSeconds < periodSeconds
+                ? explicitFallSeconds
+                : Math.min(1e-9, periodSeconds / 1000)
+            const dwellSeconds = Math.min(
+              1e-9,
+              (periodSeconds - fallSeconds) / 1000,
+            )
+            const riseSeconds = periodSeconds - fallSeconds - dwellSeconds
+            sourceExpression = `PULSE(${initialVoltage} ${peakVoltage} ${formatSecondsForSpice(delaySeconds)} ${formatSecondsForSpice(riseSeconds)} ${formatSecondsForSpice(fallSeconds)} ${formatSecondsForSpice(dwellSeconds)} ${formatSecondsForSpice(periodSeconds)})`
+          } else {
+            sourceExpression = `DC ${peakVoltage}`
+          }
         } else if (simulationVoltageSource.voltage !== undefined) {
           sourceExpression = `DC ${simulationVoltageSource.voltage}`
         }
