@@ -4,20 +4,53 @@ import {
   VoltageControlledSwitchCommand,
   VoltageSourceCommand,
 } from "lib/spice-commands"
-import type { SimulationSwitch, SourceSimpleSwitch } from "circuit-json"
+import type {
+  SimulationSwitch,
+  SourcePort,
+  SourceSimpleSwitch,
+} from "circuit-json"
 import {
   buildSimulationSwitchControlValue,
   sanitizeIdentifier,
 } from "./helpers"
 
+// A four-leg SPST can expose two pins per contact. Only explicit, complete
+// internal pairs identify the two contacts, even if external wiring shorts them.
+const getSecondContactIndex = (
+  component: SourceSimpleSwitch,
+  componentPorts: SourcePort[],
+) => {
+  const groups = component.internally_connected_source_port_ids
+  if (
+    !component.are_pins_interchangeable ||
+    componentPorts.length !== 4 ||
+    groups?.length !== 2 ||
+    groups.some((group) => group.length !== 2)
+  )
+    return 1
+
+  const portIds = componentPorts.map((port) => port.source_port_id)
+  const groupedIds = groups.flat()
+  if (
+    new Set(portIds).size !== 4 ||
+    !portIds.every((id) => groupedIds.includes(id))
+  )
+    return 1
+
+  const firstContact = groups[0].includes(portIds[0]) ? groups[0] : groups[1]
+  return portIds.findIndex((id) => !firstContact.includes(id))
+}
+
 export const processSimpleSwitch = ({
   netlist,
   component,
+  componentPorts,
   nodes,
   simulationSwitchMap,
 }: {
   netlist: SpiceNetlist
   component: SourceSimpleSwitch
+  componentPorts: SourcePort[]
   nodes: string[]
   simulationSwitchMap: Map<string, SimulationSwitch>
 }): SpiceComponent | null => {
@@ -26,7 +59,8 @@ export const processSimpleSwitch = ({
     "SW",
   )
   const positiveNode = nodes[0] || "0"
-  const negativeNode = nodes[1] || "0"
+  const negativeNode =
+    nodes[getSecondContactIndex(component, componentPorts)] || "0"
   const controlNode = `NCTRL_${sanitizedBase}`
   const modelName = `SW_${sanitizedBase}`
 

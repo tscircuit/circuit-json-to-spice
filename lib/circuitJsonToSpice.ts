@@ -260,6 +260,7 @@ export function circuitJsonToSpice(
           spiceComponent = processSimpleSwitch({
             netlist,
             component: component as SourceSimpleSwitch,
+            componentPorts,
             nodes,
             simulationSwitchMap,
           })
