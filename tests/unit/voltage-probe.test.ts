@@ -440,3 +440,64 @@ test("differential voltage probe without a name creates .PRINT statement", () =>
   expect(spiceString).toContain(".PRINT TRAN V(N2,N1)")
   expect(spiceString).toContain(".SAVE V(N2,N1)")
 })
+
+test("differential voltage probe with unresolved reference net or port is skipped instead of falling back to single-ended", () => {
+  const circuitJson: AnyCircuitElement[] = [
+    ...baseCircuit,
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "probe_missing_ref_net",
+      name: "V_MISSING_NET",
+      signal_input_source_port_id: "R1_p2",
+      reference_input_source_net_id: "non_existent_net",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "probe_missing_ref_port",
+      name: "V_MISSING_PORT",
+      signal_input_source_port_id: "R1_p2",
+      reference_input_source_port_id: "non_existent_port",
+    },
+  ]
+
+  const netlist = circuitJsonToSpice(circuitJson)
+  const spiceString = netlist.toSpiceString()
+
+  expect(spiceString).not.toContain(".PRINT")
+  expect(spiceString).not.toContain(".SAVE")
+  expect(spiceString).not.toContain("tscircuit_probe")
+})
+
+test("differential voltage probe with ground reference still emits single-ended vector", () => {
+  const circuitJson: AnyCircuitElement[] = [
+    ...baseCircuit,
+    {
+      type: "source_net",
+      source_net_id: "gnd_net",
+      name: "GND",
+      member_source_group_ids: [],
+    },
+    {
+      type: "source_trace",
+      source_trace_id: "t_gnd",
+      connected_source_port_ids: ["R2_p2"],
+      connected_source_net_ids: ["gnd_net"],
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "probe_ref_gnd",
+      name: "V_REF_GND",
+      signal_input_source_port_id: "R1_p2",
+      reference_input_source_port_id: "R2_p2",
+    },
+  ]
+
+  const netlist = circuitJsonToSpice(circuitJson)
+  const spiceString = netlist.toSpiceString()
+
+  expect(spiceString).toContain(".PRINT TRAN V(N1)")
+  expect(spiceString).toContain(".SAVE V(N1)")
+  expect(spiceString).toContain(
+    `* tscircuit_probe {"simulation_voltage_probe_id":"probe_ref_gnd","name":"V_REF_GND","spice_vector":"V(N1)","source_node_name":"N1","reference_node_name":"0"}`,
+  )
+})
