@@ -232,7 +232,8 @@ export const processSimulationExperiment = ({
           sourceTraces,
           nodeMap,
         })
-        if (referenceNodeName && referenceNodeName !== "0") {
+        if (!referenceNodeName) continue
+        if (referenceNodeName !== "0") {
           const spiceVector = `V(${signalNodeName},${referenceNodeName})`
           probeVectors.add(spiceVector)
           probeVectorMappings.push({
