@@ -21,10 +21,23 @@ export const processSimpleSwitch = ({
   nodes: string[]
   simulationSwitchMap: Map<string, SimulationSwitch>
 }): SpiceComponent | null => {
-  const sanitizedBase = sanitizeIdentifier(
+  const rawBase = sanitizeIdentifier(
     component.name ?? component.source_component_id,
     "SW",
   )
+  let sanitizedBase = rawBase
+  let suffix = 2
+  while (
+    netlist.models.has(`SW_${sanitizedBase}`) ||
+    netlist.nodes.has(`NCTRL_${sanitizedBase}`) ||
+    netlist.components.some(
+      (existing) =>
+        existing.name === sanitizedBase ||
+        existing.name === `CTRL_${sanitizedBase}`,
+    )
+  ) {
+    sanitizedBase = `${rawBase}_${suffix++}`
+  }
   const positiveNode = nodes[0] || "0"
   const negativeNode = nodes[1] || "0"
   const controlNode = `NCTRL_${sanitizedBase}`
