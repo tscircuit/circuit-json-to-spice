@@ -604,3 +604,69 @@ R1 VM GND 1Meg
     "Xsimulation_spice_subcircuit_0 N1 N2 N3 0 N4 N5 N6 N7 N8 N9 0 N10 N11 N12 N13 N14 N15 library_simulation_spice_subcircuit_0",
   )
 })
+
+test("simple switches whose names sanitize to the same identifier keep separate control nodes and sources", () => {
+  const circuitJson: AnyCircuitElement[] = [
+    {
+      type: "source_component",
+      source_component_id: "sw_a",
+      name: "SW-1",
+      ftype: "simple_switch",
+    } as AnyCircuitElement,
+    {
+      type: "source_port",
+      source_port_id: "sw_a_1",
+      source_component_id: "sw_a",
+      name: "pin1",
+      pin_number: 1,
+    } as AnyCircuitElement,
+    {
+      type: "source_port",
+      source_port_id: "sw_a_2",
+      source_component_id: "sw_a",
+      name: "pin2",
+      pin_number: 2,
+    } as AnyCircuitElement,
+    {
+      type: "source_component",
+      source_component_id: "sw_b",
+      name: "SW_1",
+      ftype: "simple_switch",
+    } as AnyCircuitElement,
+    {
+      type: "source_port",
+      source_port_id: "sw_b_1",
+      source_component_id: "sw_b",
+      name: "pin1",
+      pin_number: 1,
+    } as AnyCircuitElement,
+    {
+      type: "source_port",
+      source_port_id: "sw_b_2",
+      source_component_id: "sw_b",
+      name: "pin2",
+      pin_number: 2,
+    } as AnyCircuitElement,
+    {
+      type: "simulation_switch",
+      simulation_switch_id: "sim_sw_a",
+      source_component_id: "sw_a",
+      starts_closed: true,
+    } as unknown as AnyCircuitElement,
+    {
+      type: "simulation_switch",
+      simulation_switch_id: "sim_sw_b",
+      source_component_id: "sw_b",
+      starts_closed: false,
+    } as unknown as AnyCircuitElement,
+  ]
+
+  const spiceString = circuitJsonToSpice(circuitJson).toSpiceString()
+
+  expect(spiceString).toContain(".MODEL SW_SW_1 SW(")
+  expect(spiceString).toContain(".MODEL SW_SW_1_2 SW(")
+  expect(spiceString).toContain("VCTRL_SW_1 NCTRL_SW_1 0 DC 5")
+  expect(spiceString).toContain("VCTRL_SW_1_2 NCTRL_SW_1_2 0 DC 0")
+  expect(spiceString).toContain("SSW_1 N1 N2 NCTRL_SW_1 0 SW_SW_1")
+  expect(spiceString).toContain("SSW_1_2 N3 N4 NCTRL_SW_1_2 0 SW_SW_1_2")
+})
