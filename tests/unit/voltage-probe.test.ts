@@ -111,6 +111,32 @@ test("voltage probe with signal_input_source_net_id creates .PRINT statement", (
   expect(spiceString).toContain(`RR2 VOUT N2 1K`)
 })
 
+test("voltage probe with signal_input_source_net_id skips portless traces", () => {
+  const circuitJson: AnyCircuitElement[] = [
+    {
+      type: "source_trace",
+      source_trace_id: "t_net_only",
+      connected_source_port_ids: [],
+      connected_source_net_ids: ["net1"],
+    },
+    ...baseCircuit,
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "probe1",
+      signal_input_source_net_id: "net1",
+      name: "VOUT",
+    },
+  ]
+
+  const netlist = circuitJsonToSpice(circuitJson)
+  const spiceString = netlist.toSpiceString()
+
+  expect(spiceString).toContain(`.PRINT TRAN V(VOUT)`)
+  expect(spiceString).toContain(`.SAVE V(VOUT)`)
+  expect(spiceString).toContain(`RR1 N1 VOUT 1K`)
+  expect(spiceString).toContain(`RR2 VOUT N2 1K`)
+})
+
 test("voltage probe without transient analysis does not create .PRINT statement", () => {
   const circuitJson: AnyCircuitElement[] = [
     ...baseCircuit.filter((e) => e.type !== "simulation_experiment"),
